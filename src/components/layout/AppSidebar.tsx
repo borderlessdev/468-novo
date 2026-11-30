@@ -115,7 +115,7 @@ export function AppSidebar({
       <aside
         aria-label="Navegação principal"
         className={cn(
-          'fixed top-0 bottom-0 left-0 z-50 flex h-dvh min-h-dvh flex-col bg-sidebar text-sidebar-foreground shadow-[4px_0_24px_rgba(0,0,0,0.12)] transition-all duration-200',
+          'fixed top-0 bottom-0 left-0 z-50 flex h-dvh min-h-dvh flex-col border-r border-border/70 bg-sidebar text-sidebar-foreground shadow-[4px_0_24px_rgba(0,0,0,0.12)] transition-all duration-200',
           collapsed ? 'w-[72px]' : 'w-64',
           open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
         )}
@@ -123,10 +123,8 @@ export function AppSidebar({
       >
         <div
           className={cn(
-            'flex border-b border-white/8 px-2.5',
-            collapsed
-              ? 'h-auto flex-col items-center gap-1 py-2'
-              : 'h-16 items-center gap-2',
+            'flex h-16 shrink-0 items-center border-b border-white/8 px-2.5',
+            collapsed ? 'justify-center' : 'gap-2',
           )}
         >
           <Link
@@ -173,7 +171,7 @@ export function AppSidebar({
           </button>
         </div>
 
-        <nav className="scrollbar-thin space-y-4 overflow-y-auto px-2.5 py-4">
+        <nav className="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto px-2.5 py-4">
           {isAdmin && !isClientNav ? (
             <div className="space-y-1">
               {!collapsed ? (
@@ -301,11 +299,8 @@ export function AppSidebar({
               </div>
             )
           })}
-        </nav>
-
-        <div className="shrink-0">
           {showSettingsNav ? (
-            <div className="px-2.5 pb-1">
+            <div className="space-y-1">
               <NavLink
                 to="/configuracoes"
                 onClick={(event) => {
@@ -341,27 +336,28 @@ export function AppSidebar({
               </NavLink>
             </div>
           ) : null}
-          <div className="border-t border-white/8 p-2.5">
-            <button
-              type="button"
-              className={cn(
-                'hidden w-full cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:flex',
-                'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-white',
-                collapsed && 'px-2',
-              )}
-              onClick={(event) => {
-                event.stopPropagation()
-                onToggleCollapse()
-              }}
-              aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'}
-              title={collapsed ? 'Expandir menu' : 'Recolher menu'}
-            >
-              <PanelLeft
-                className={cn('h-4 w-4 shrink-0 transition-transform', collapsed && 'rotate-180')}
-              />
-              {!collapsed ? <span>Recolher menu</span> : null}
-            </button>
-          </div>
+        </nav>
+
+        <div className="shrink-0 border-t border-white/8 p-2.5">
+          <button
+            type="button"
+            className={cn(
+              'hidden w-full cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:flex',
+              'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-white',
+              collapsed && 'px-2',
+            )}
+            onClick={(event) => {
+              event.stopPropagation()
+              onToggleCollapse()
+            }}
+            aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'}
+            title={collapsed ? 'Expandir menu' : 'Recolher menu'}
+          >
+            <PanelLeft
+              className={cn('h-4 w-4 shrink-0 transition-transform', collapsed && 'rotate-180')}
+            />
+            {!collapsed ? <span>Recolher menu</span> : null}
+          </button>
         </div>
       </aside>
     </>

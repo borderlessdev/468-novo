@@ -33,6 +33,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
 import { createInvite, listPendingOrgAdminInvites } from '@/services/invites'
 import { listOrganizationAdmins, listOrganizations } from '@/services/organizations'
@@ -297,7 +298,7 @@ export function MasterUsersPage() {
       ) : (
             <div className="space-y-2">
               {sorted.map(({ org, admins: orgAdmins, pending: orgPending }) => {
-                const href = `/empresas/${org.id}?focus=admin`
+                const href = `/empresas/${org.id}`
                 const hasAdmin = orgAdmins.length > 0
                 const hasPending = orgPending.length > 0
                 const peopleCount = orgAdmins.length + orgPending.length
@@ -310,7 +311,12 @@ export function MasterUsersPage() {
                           <OrgRowLogo logoUrl={org.logoUrl} name={org.name} />
                 <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <p className="truncate font-medium">{org.name}</p>
+                              <Link
+                                to={href}
+                                className="truncate font-medium text-foreground underline-offset-4 hover:underline"
+                              >
+                                {org.name}
+                              </Link>
                               {org.status === 'suspended' ? (
                                 <Badge variant="warning">Suspensa</Badge>
                               ) : null}
@@ -344,7 +350,13 @@ export function MasterUsersPage() {
                       </div>
 
                       {peopleCount > 0 ? (
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <div
+                          className={cn(
+                            'grid grid-cols-1 gap-2 sm:grid-cols-2',
+                            peopleCount > 4 &&
+                              'max-h-[18.5rem] overflow-y-auto overscroll-contain sm:max-h-[9rem]',
+                          )}
+                        >
                           {orgAdmins.map((admin) => (
                             <div
                               key={admin.id}

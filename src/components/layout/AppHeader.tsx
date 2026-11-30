@@ -2,11 +2,9 @@ import { Menu, ArrowLeftRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { SafeLogo } from '@/components/SafeLogo'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { useAuth } from '@/contexts/AuthContext'
 import { useOrg } from '@/contexts/OrgContext'
-import { VALE_BRAND } from '@/lib/valeBrand'
 
 interface AppHeaderProps {
   onMenuClick: () => void
@@ -14,7 +12,7 @@ interface AppHeaderProps {
 
 export function AppHeader({ onMenuClick }: AppHeaderProps) {
   const { profile, isPlatformAdmin } = useAuth()
-  const { activeOrg, isOrgAdmin } = useOrg()
+  const { isOrgAdmin } = useOrg()
   const firstName = (profile?.name ?? 'Usuário').split(' ')[0]
   const initials = (profile?.name ?? 'U')
     .split(' ')
@@ -38,23 +36,8 @@ export function AppHeader({ onMenuClick }: AppHeaderProps) {
               : null
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border/70 bg-card/85 backdrop-blur-md">
-      {activeOrg ? (
-        <div className="flex items-center justify-between gap-3 border-b border-border/60 px-4 py-2 text-sm md:px-6">
-          <p className="truncate text-muted-foreground">
-            Empresa: <span className="font-medium text-foreground">{activeOrg.name}</span>
-          </p>
-          {isPlatformAdmin ? (
-            <Button asChild variant="outline" size="sm" className="shrink-0">
-              <Link to="/empresas">
-                <ArrowLeftRight className="h-4 w-4" />
-                Trocar pasta / cliente
-              </Link>
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      <div className="flex h-14 items-center justify-between gap-3 px-4 md:h-16 md:px-6">
+    <header className="sticky top-0 z-30 h-16 shrink-0 border-b border-border/70 bg-card/85 backdrop-blur-md">
+      <div className="flex h-full items-center justify-between gap-3 px-4 md:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <Button
             variant="ghost"
@@ -76,13 +59,14 @@ export function AppHeader({ onMenuClick }: AppHeaderProps) {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          {/* PDF: logo da pasta ou Vale; se falhar/ausente, não mostra ícone quebrado */}
-          <SafeLogo
-            src={activeOrg?.logoUrl}
-            fallbackSrc={VALE_BRAND.logoSrc}
-            alt=""
-            className="h-[3.25rem] w-auto max-w-[176px] rounded-lg object-contain sm:h-[3.75rem] sm:max-w-[208px] md:max-w-[232px]"
-          />
+          {isPlatformAdmin ? (
+            <Button asChild variant="outline" size="sm" className="shrink-0">
+              <Link to="/empresas">
+                <ArrowLeftRight className="h-4 w-4" />
+                <span className="hidden sm:inline">Trocar pasta / cliente</span>
+              </Link>
+            </Button>
+          ) : null}
           <NotificationBell />
           <Link
             to="/perfil"

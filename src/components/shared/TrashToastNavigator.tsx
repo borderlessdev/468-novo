@@ -6,7 +6,7 @@ export function TrashToastNavigator() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    setTrashNavigation(() => navigate(TRASH_PATH))
+    setTrashNavigation((path) => navigate(path ?? TRASH_PATH))
   }, [navigate])
 
   return null

@@ -28,41 +28,44 @@ export function CyclePeriodFields({
   className,
 }: CyclePeriodFieldsProps) {
   return (
-    <div className={cn('flex w-full flex-col items-stretch gap-2', className)}>
-      <div className="flex flex-col gap-3 rounded-xl border border-border/70 bg-card p-3 shadow-[0_1px_2px_rgba(15,47,42,0.03)] sm:flex-row sm:items-end">
-        <div className="space-y-1.5">
-          <Label htmlFor={`${idPrefix}-start`} className="text-xs text-muted-foreground">
-            Início do ciclo
-          </Label>
-          <Input
-            id={`${idPrefix}-start`}
-            type="date"
-            value={cycleStart}
-            max={cycleEnd || undefined}
-            onChange={(event) => onStartChange(event.target.value)}
-            className="w-full sm:w-44"
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor={`${idPrefix}-end`} className="text-xs text-muted-foreground">
-            Fim do ciclo
-          </Label>
-          <Input
-            id={`${idPrefix}-end`}
-            type="date"
-            value={cycleEnd}
-            min={cycleStart || undefined}
-            onChange={(event) => onEndChange(event.target.value)}
-            className="w-full sm:w-44"
-          />
-        </div>
+    <div
+      className={cn(
+        'flex w-full flex-col gap-3 rounded-xl border border-border/70 bg-card p-3 shadow-[0_1px_2px_rgba(15,47,42,0.03)] sm:flex-row sm:items-end',
+        className,
+      )}
+    >
+      <div className="space-y-1.5">
+        <Label htmlFor={`${idPrefix}-start`} className="text-xs text-muted-foreground">
+          Início do ciclo
+        </Label>
+        <Input
+          id={`${idPrefix}-start`}
+          type="date"
+          value={cycleStart}
+          max={cycleEnd || undefined}
+          onChange={(event) => onStartChange(event.target.value)}
+          className="w-full sm:w-44"
+        />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${idPrefix}-end`} className="text-xs text-muted-foreground">
+          Fim do ciclo
+        </Label>
+        <Input
+          id={`${idPrefix}-end`}
+          type="date"
+          value={cycleEnd}
+          min={cycleStart || undefined}
+          onChange={(event) => onEndChange(event.target.value)}
+          className="w-full sm:w-44"
+        />
       </div>
       {showReset ? (
         <Button
           type="button"
           variant="link"
           size="sm"
-          className="h-auto justify-end px-0 text-muted-foreground"
+          className="h-9 shrink-0 justify-start px-0 text-muted-foreground sm:justify-end"
           onClick={onReset}
           disabled={isDefaultCycle}
         >

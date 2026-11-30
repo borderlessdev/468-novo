@@ -75,7 +75,7 @@ export function MasterShell() {
       <aside
         aria-label="Console master"
         className={cn(
-          'fixed top-0 bottom-0 left-0 z-50 flex h-dvh min-h-dvh flex-col bg-sidebar text-sidebar-foreground shadow-[4px_0_24px_rgba(0,0,0,0.12)] transition-all duration-200',
+          'fixed top-0 bottom-0 left-0 z-50 flex h-dvh min-h-dvh flex-col border-r border-border/70 bg-sidebar text-sidebar-foreground shadow-[4px_0_24px_rgba(0,0,0,0.12)] transition-all duration-200',
           collapsed ? 'w-[72px]' : 'w-64',
           mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
         )}
@@ -169,48 +169,44 @@ export function MasterShell() {
               </Link>
             )
           })}
+          <Link
+            to="/empresas/configuracoes"
+            aria-current={settingsSelected ? 'page' : undefined}
+            onClick={() => {
+              if (collapsed) setCollapsed(false)
+              setMobileOpen(false)
+            }}
+            className={cn(
+              'group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150',
+              collapsed && 'justify-center px-2',
+              settingsSelected
+                ? 'bg-sidebar-accent text-sidebar-accent-foreground shadow-sm'
+                : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-white',
+            )}
+            title="Configurações"
+          >
+            <Settings className="h-4 w-4 shrink-0 text-inherit" />
+            {!collapsed ? <span className="truncate">Configurações</span> : null}
+          </Link>
         </nav>
 
-        <div className="mt-auto shrink-0">
-          <div className="px-2.5 pb-1">
-            <Link
-              to="/empresas/configuracoes"
-              aria-current={settingsSelected ? 'page' : undefined}
-              onClick={() => {
-                if (collapsed) setCollapsed(false)
-                setMobileOpen(false)
-              }}
-              className={cn(
-                'group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150',
-                collapsed && 'justify-center px-2',
-                settingsSelected
-                  ? 'bg-sidebar-accent text-sidebar-accent-foreground shadow-sm'
-                  : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-white',
-              )}
-              title="Configurações"
-            >
-              <Settings className="h-4 w-4 shrink-0 text-inherit" />
-              {!collapsed ? <span className="truncate">Configurações</span> : null}
-            </Link>
-          </div>
-          <div className="border-t border-white/8 p-2.5">
-            <button
-              type="button"
-              className={cn(
-                'hidden w-full cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:flex',
-                'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-white',
-                collapsed && 'px-2',
-              )}
-              onClick={() => setCollapsed((prev) => !prev)}
-              aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'}
-              title={collapsed ? 'Expandir menu' : 'Recolher menu'}
-            >
-              <PanelLeft
-                className={cn('h-4 w-4 shrink-0 transition-transform', collapsed && 'rotate-180')}
-              />
-              {!collapsed ? <span>Recolher menu</span> : null}
-            </button>
-          </div>
+        <div className="shrink-0 border-t border-white/8 p-2.5">
+          <button
+            type="button"
+            className={cn(
+              'hidden w-full cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:flex',
+              'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-white',
+              collapsed && 'px-2',
+            )}
+            onClick={() => setCollapsed((prev) => !prev)}
+            aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'}
+            title={collapsed ? 'Expandir menu' : 'Recolher menu'}
+          >
+            <PanelLeft
+              className={cn('h-4 w-4 shrink-0 transition-transform', collapsed && 'rotate-180')}
+            />
+            {!collapsed ? <span>Recolher menu</span> : null}
+          </button>
         </div>
       </aside>
 

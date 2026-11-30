@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { CyclePeriodFields } from '@/components/shared/CyclePeriodFields'
-import { PageHeader, EmptyState } from '@/components/shared/PageHeader'
+import { EmptyState } from '@/components/shared/PageHeader'
 import { ListRowLink, SectionCardHeader } from '@/components/shared/ListRow'
 import { VisitStatusBadge, TaskStatusBadge } from '@/components/shared/StatusBadge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -408,7 +408,7 @@ export function DashboardPage() {
 
   const cycleActions = (
     <CyclePeriodFields
-      className="sm:w-auto sm:items-end"
+      className="sm:w-auto"
       cycleStart={cycleStart}
       cycleEnd={cycleEnd}
       isDefaultCycle={isDefaultCycle}
@@ -599,21 +599,24 @@ export function DashboardPage() {
   if (isValeDash) {
     return (
       <div className="animate-fade-in space-y-5">
-        <PageHeader
-          className="sm:items-start"
-          title="Dashboard"
-          description="Visão geral das visitas e do contrato"
-          actions={
-            <ValeCycleSelect
-              cycleStart={cycleStart}
-              cycleEnd={cycleEnd}
-              isDefaultCycle={isDefaultCycle}
-              onStartChange={setCycleStart}
-              onEndChange={setCycleEnd}
-              onReset={resetCycle}
-            />
-          }
-        />
+        <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 space-y-1.5">
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground md:text-[1.65rem]">
+              Dashboard
+            </h1>
+            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              Visão geral das visitas e do contrato
+            </p>
+          </div>
+          <ValeCycleSelect
+            cycleStart={cycleStart}
+            cycleEnd={cycleEnd}
+            isDefaultCycle={isDefaultCycle}
+            onStartChange={setCycleStart}
+            onEndChange={setCycleEnd}
+            onReset={resetCycle}
+          />
+        </div>
 
         {loading ? (
           <div className="space-y-5">
@@ -688,11 +691,17 @@ export function DashboardPage() {
 
   return (
     <div className="animate-fade-in space-y-6">
-      <PageHeader
-        title="Dashboard"
-        description={`Visão geral das operações · Ciclo ${cycleLabel}`}
-        actions={cycleActions}
-      />
+      <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-1.5">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground md:text-[1.65rem]">
+            Dashboard
+          </h1>
+          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            Visão geral das operações · Ciclo {cycleLabel}
+          </p>
+        </div>
+        {cycleActions}
+      </div>
 
       {kpiCards}
       {eventsAndTasks}

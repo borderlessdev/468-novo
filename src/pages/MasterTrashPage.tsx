@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { RotateCcw, Trash2 } from 'lucide-react'
+import { MoreVertical, RotateCcw, Trash2 } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/shared/PageHeader'
 import { ConfirmDeleteDialog, useConfirmDelete } from '@/components/shared/ConfirmDeleteDialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/AuthContext'
 import { canCreateOrganization } from '@/lib/access'
@@ -213,32 +219,44 @@ export function MasterTrashPage() {
                           {daysLeft != null ? ` · ${daysLeft} dia(s) restante(s)` : ''}
                         </p>
                       </div>
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={restoringKey === `pasta:${org.id}`}
-                          onClick={() => void handleRestorePasta(org)}
-                        >
-                          <RotateCcw className="h-4 w-4" />
-                          {restoringKey === `pasta:${org.id}` ? 'Restaurando…' : 'Restaurar'}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          onClick={() =>
-                            permanentDialog.requestDelete({
-                              id: org.id,
-                              name: org.name,
-                              kind: 'pasta',
-                              item: org,
-                            })
-                          }
-                        >
-                          <Trash2 className="h-4 w-4" />
-                          Apagar
-                        </Button>
-                      </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            aria-label={`Ações de ${org.name}`}
+                            disabled={restoringKey === `pasta:${org.id}`}
+                          >
+                            <MoreVertical className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            className="gap-2"
+                            disabled={restoringKey === `pasta:${org.id}`}
+                            onClick={() => void handleRestorePasta(org)}
+                          >
+                            <RotateCcw className="h-4 w-4" />
+                            {restoringKey === `pasta:${org.id}` ? 'Restaurando…' : 'Restaurar'}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="gap-2 text-destructive focus:text-destructive"
+                            onClick={() =>
+                              permanentDialog.requestDelete({
+                                id: org.id,
+                                name: org.name,
+                                kind: 'pasta',
+                                item: org,
+                              })
+                            }
+                          >
+                            <Trash2 className="h-4 w-4" />
+                            Excluir definitivamente
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   )
                 })}
@@ -270,32 +288,44 @@ export function MasterTrashPage() {
                           {daysLeft != null ? ` · ${daysLeft} dia(s) restante(s)` : ''}
                         </p>
                       </div>
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={restoringKey === `usuario:${user.uid}`}
-                          onClick={() => void handleRestoreUsuario(user)}
-                        >
-                          <RotateCcw className="h-4 w-4" />
-                          {restoringKey === `usuario:${user.uid}` ? 'Restaurando…' : 'Restaurar'}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          onClick={() =>
-                            permanentDialog.requestDelete({
-                              id: user.uid,
-                              name: user.name,
-                              kind: 'usuario',
-                              item: user,
-                            })
-                          }
-                        >
-                          <Trash2 className="h-4 w-4" />
-                          Apagar
-                        </Button>
-                      </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            aria-label={`Ações de ${user.name}`}
+                            disabled={restoringKey === `usuario:${user.uid}`}
+                          >
+                            <MoreVertical className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            className="gap-2"
+                            disabled={restoringKey === `usuario:${user.uid}`}
+                            onClick={() => void handleRestoreUsuario(user)}
+                          >
+                            <RotateCcw className="h-4 w-4" />
+                            {restoringKey === `usuario:${user.uid}` ? 'Restaurando…' : 'Restaurar'}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="gap-2 text-destructive focus:text-destructive"
+                            onClick={() =>
+                              permanentDialog.requestDelete({
+                                id: user.uid,
+                                name: user.name,
+                                kind: 'usuario',
+                                item: user,
+                              })
+                            }
+                          >
+                            <Trash2 className="h-4 w-4" />
+                            Excluir definitivamente
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   )
                 })}
@@ -308,7 +338,7 @@ export function MasterTrashPage() {
       <ConfirmDeleteDialog
         open={permanentDialog.open}
         onOpenChange={permanentDialog.handleOpenChange}
-        title="Apagar permanentemente?"
+        title="Excluir definitivamente?"
         description={
           permanentDialog.target
             ? permanentDialog.target.kind === 'pasta'
@@ -317,7 +347,7 @@ export function MasterTrashPage() {
             : undefined
         }
         itemName={permanentDialog.target?.name}
-        confirmLabel="Apagar permanentemente"
+        confirmLabel="Excluir definitivamente"
         loading={permanentDialog.loading}
         onConfirm={handlePermanentDelete}
       />

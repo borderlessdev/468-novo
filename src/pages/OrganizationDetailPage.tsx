@@ -54,6 +54,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext'
 import { useOrg } from '@/contexts/OrgContext'
 import { canCreateOrganization } from '@/lib/access'
+import { MASTER_TRASH_PATH, toastMovedToTrash } from '@/lib/toast'
 import {
   ACCOUNT_TYPE_OPTIONS,
   accountTypeLabel,
@@ -234,6 +235,7 @@ export function OrganizationDetailPage() {
   const navigate = useNavigate()
   const dadosCardRef = useRef<HTMLDivElement>(null)
   const focusedAdminOnce = useRef(false)
+  const softDeletingRef = useRef(false)
 
   const [loading, setLoading] = useState(true)
   const [editingDados, setEditingDados] = useState(false)
@@ -286,9 +288,12 @@ export function OrganizationDetailPage() {
         }),
       ])
       if (!organization || organization.isDeleted) {
-        toast.error(
-          organization?.isDeleted ? 'Esta pasta está na lixeira' : 'Pasta não encontrada',
-        )
+        // Soft delete intencional já mostra o toast de sucesso — evita duplicar erros.
+        if (!softDeletingRef.current) {
+          toast.error(
+            organization?.isDeleted ? 'Esta pasta está na lixeira' : 'Pasta não encontrada',
+          )
+        }
         navigate('/empresas', { replace: true })
         return
       }
@@ -711,15 +716,17 @@ export function OrganizationDetailPage() {
   const handleDeleteClient = () => {
     void deleteOrgDialog.confirm(async (organization) => {
       if (!user) return
+      softDeletingRef.current = true
       try {
         await softDeleteOrganization(organization.id, user.uid)
         if (activeOrgId === organization.id) {
           setActiveOrgId(null)
           await refreshOrg()
         }
-        toast.success('Pasta movida para a lixeira')
-        navigate('/empresas')
+        toastMovedToTrash('Pasta movida para a lixeira', MASTER_TRASH_PATH)
+        navigate('/empresas', { replace: true })
       } catch (error) {
+        softDeletingRef.current = false
         console.error(error)
         toast.error(
           error instanceof Error ? error.message : 'Não foi possível excluir a pasta',
