@@ -1,12 +1,26 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Copy, Trash2, UserPlus, Users } from 'lucide-react'
+import { Copy, MoreVertical, Pencil, Search, Trash2, UserPlus, Users } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { ConfirmDeleteDialog, useConfirmDelete } from '@/components/shared/ConfirmDeleteDialog'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -16,19 +30,26 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
 import { useAuth } from '@/contexts/AuthContext'
 import { useOrg } from '@/contexts/OrgContext'
-import { canManageOrgUsers, mergeModulePermissions } from '@/lib/access'
-import { resolveDisplayedAccountType } from '@/lib/accountType'
+import { canManageOrgUsers } from '@/lib/access'
+import {
+  ACCOUNT_TYPES,
+  accountTypeLabel,
+  resolveDisplayedAccountType,
+  type AccountType,
+} from '@/lib/accountType'
 import {
   CARGO_REGION_OPTIONS,
-  EMPLOYEE_CARGO_OPTIONS,
+  cargoBadgeClassName,
+  cargoDepth,
+  cargoGroupLabel,
+  cargoSortIndex,
   formatMemberCargo,
   normalizeCargoInput,
 } from '@/lib/cargo'
-import { ChangeAccountTypeControl } from '@/features/users/ChangeAccountTypeControl'
-import { ChangeCargoControl } from '@/features/users/ChangeCargoControl'
+import { CargoSelectItems } from '@/features/users/CargoSelectItems'
+import { EditMemberDialog } from '@/features/users/EditMemberDialog'
 import { orgRoleLabel } from '@/lib/org'
 import {
   createInvite,
@@ -43,13 +64,12 @@ import {
   removeOrganizationMember,
   subscribeOrganizationMembers,
 } from '@/services/organizations'
-import { listUsers, updateUserModulePermissions } from '@/services/users'
+import { getUsersByIds, listUsers } from '@/services/users'
 import type {
   CargoRegion,
   EmployeeCargo,
   Invite,
   InviteRole,
-  ModulePermissions,
   OrganizationMember,
   UserProfile,
 } from '@/types'
@@ -67,8 +87,34 @@ function inviteRoleLabel(role: InviteRole): string {
   }
 }
 
+function memberInitials(name: string): string {
+  return name
+    .split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
+}
+
+function MemberPhoto({
+  photoURL,
+  name,
+}: {
+  photoURL?: string | null
+  name: string
+}) {
+  return (
+    <Avatar className="h-9 w-9 shrink-0 ring-1 ring-border/60">
+      {photoURL ? <AvatarImage src={photoURL} alt={`Foto de ${name}`} /> : null}
+      <AvatarFallback className="bg-primary/10 text-[11px] font-semibold text-primary">
+        {memberInitials(name) || '?'}
+      </AvatarFallback>
+    </Avatar>
+  )
+}
+
 export function UsersPage() {
-  const { user, isPlatformAdmin, isAdmin } = useAuth()
+  const { user, isPlatformAdmin } = useAuth()
   const { activeOrgId, activeOrg, isOrgAdmin } = useOrg()
   const canManage = canManageOrgUsers(isPlatformAdmin, isOrgAdmin)
 
@@ -76,12 +122,15 @@ export function UsersPage() {
   const [pendingInvites, setPendingInvites] = useState<Invite[]>([])
   const [seatUsage, setSeatUsage] = useState({ members: 0, pending: 0 })
   const [users, setUsers] = useState<UserProfile[]>([])
+  const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteCargo, setInviteCargo] = useState<EmployeeCargo | ''>('')
   const [inviteCargoRegion, setInviteCargoRegion] = useState<CargoRegion | ''>('')
   const [inviting, setInviting] = useState(false)
   const [lastInvite, setLastInvite] = useState<{ id: string; link: string } | null>(null)
   const [loading, setLoading] = useState(true)
+  const [editTarget, setEditTarget] = useState<OrganizationMember | null>(null)
+  const [memberSearch, setMemberSearch] = useState('')
   const removeMemberDialog = useConfirmDelete<OrganizationMember>()
 
   const reload = useCallback(async () => {
@@ -97,8 +146,16 @@ export function UsersPage() {
       setMembers(memberList)
       setPendingInvites(invites)
       setSeatUsage({ members: seats, pending })
+      const memberProfiles = await getUsersByIds(memberList.map((member) => member.uid))
       if (isPlatformAdmin) {
-        setUsers(await listUsers(true))
+        const allUsers = await listUsers(true)
+        const byUid = new Map(allUsers.map((profile) => [profile.uid, profile]))
+        for (const profile of memberProfiles) {
+          if (!byUid.has(profile.uid)) byUid.set(profile.uid, profile)
+        }
+        setUsers([...byUid.values()])
+      } else {
+        setUsers(memberProfiles)
       }
     } catch (error) {
       console.error(error)
@@ -182,7 +239,8 @@ export function UsersPage() {
   const canChangeCargo = (member: OrganizationMember) => {
     if (isPlatformAdmin) return true
     if (!isOrgAdmin) return false
-    if (member.orgRole === 'org_admin' && member.uid !== user?.uid) return false
+    // Cargo/posição do admin da empresa: só o Master altera.
+    if (member.orgRole === 'org_admin') return false
     return true
   }
 
@@ -205,8 +263,84 @@ export function UsersPage() {
     return member.orgRole !== 'org_admin'
   }
 
-  const handleRemoveMember = () => {
-    void removeMemberDialog.confirm(async (member) => {
+  const profilesByUid = useMemo(
+    () => new Map(users.map((profile) => [profile.uid, profile])),
+    [users],
+  )
+
+  const memberAccountType = useCallback(
+    (member: OrganizationMember): AccountType =>
+      resolveDisplayedAccountType(profilesByUid.get(member.uid)?.role, member.orgRole),
+    [profilesByUid],
+  )
+
+  const staffMembers = useMemo(
+    () =>
+      members.filter((member) => {
+        if (member.orgRole === 'client') return false
+        return memberAccountType(member) !== 'client'
+      }),
+    [memberAccountType, members],
+  )
+
+  const staffInvites = useMemo(
+    () => pendingInvites.filter((invite) => invite.role !== 'client'),
+    [pendingInvites],
+  )
+
+  const filteredMembers = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase()
+    const list = q
+      ? staffMembers.filter((member) => {
+          const cargoText = formatMemberCargo(member.cargo, member.cargoRegion).toLowerCase()
+          const typeText = accountTypeLabel(memberAccountType(member)).toLowerCase()
+          const roleText = (
+            member.orgRole === 'team' ? 'Funcionário' : orgRoleLabel(member.orgRole)
+          ).toLowerCase()
+          const groupText = cargoGroupLabel(member.cargo).toLowerCase()
+          return (
+            member.name.toLowerCase().includes(q) ||
+            member.email.toLowerCase().includes(q) ||
+            cargoText.includes(q) ||
+            typeText.includes(q) ||
+            roleText.includes(q) ||
+            groupText.includes(q) ||
+            (member.department?.toLowerCase().includes(q) ?? false)
+          )
+        })
+      : staffMembers
+
+    return [...list].sort((a, b) => {
+      const typeDiff =
+        ACCOUNT_TYPES.indexOf(memberAccountType(a)) -
+        ACCOUNT_TYPES.indexOf(memberAccountType(b))
+      if (typeDiff !== 0) return typeDiff
+      const cargoDiff = cargoSortIndex(a.cargo) - cargoSortIndex(b.cargo)
+      if (cargoDiff !== 0) return cargoDiff
+      return a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })
+    })
+  }, [memberAccountType, memberSearch, staffMembers])
+
+  const membersByAccountType = useMemo(() => {
+    const buckets = new Map<AccountType, OrganizationMember[]>()
+    for (const type of ACCOUNT_TYPES) {
+      if (type === 'client') continue
+      buckets.set(type, [])
+    }
+    for (const member of filteredMembers) {
+      const type = memberAccountType(member)
+      if (type === 'client') continue
+      buckets.get(type)!.push(member)
+    }
+    return ACCOUNT_TYPES.filter((type) => type !== 'client').map((type) => ({
+      type,
+      label: accountTypeLabel(type),
+      members: buckets.get(type) ?? [],
+    })).filter((section) => section.members.length > 0)
+  }, [filteredMembers, memberAccountType])
+
+  const handleRemoveMember = async () => {
+    await removeMemberDialog.confirm(async (member) => {
       try {
         await removeOrganizationMember(member.orgId, member.uid)
         toast.success(
@@ -225,54 +359,51 @@ export function UsersPage() {
     })
   }
 
-  const handleModuleToggle = async (
-    uid: string,
-    key: keyof ModulePermissions,
-    checked: boolean,
-  ) => {
-    const target = users.find((u) => u.uid === uid)
-    if (!target) return
-    const next = { ...mergeModulePermissions(target.modulePermissions), [key]: checked }
-    try {
-      await updateUserModulePermissions(uid, next)
-      setUsers((prev) =>
-        prev.map((u) => (u.uid === uid ? { ...u, modulePermissions: next } : u)),
-      )
-      toast.success('Permissões atualizadas')
-    } catch (error) {
-      console.error(error)
-      toast.error('Não foi possível atualizar as permissões')
-    }
+  const openInviteModal = () => {
+    setLastInvite(null)
+    setInviteOpen(true)
   }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Usuários"
+        title="Funcionários"
         description={
           isPlatformAdmin
-            ? 'Convide funcionários com cargo do organograma, altere cargos e o tipo de cada membro.'
-            : 'Convide funcionários com cargo do organograma. Só o admin da empresa altera cargos e exclui membros.'
+            ? 'Convide funcionários, altere cargos e o tipo de conta. Só você altera o cargo do admin da empresa.'
+            : 'Convide funcionários com cargo do organograma. Você altera cargos dos funcionários; o seu cargo só o Admin Master altera.'
+        }
+        actions={
+          <Button type="button" onClick={openInviteModal} disabled={atCapacity}>
+            <UserPlus className="size-4" />
+            Criar convite
+          </Button>
         }
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <UserPlus className="size-5" />
-            Convidar funcionário
-          </CardTitle>
-          <CardDescription>
-            {activeOrg
-              ? `${seatUsage.members + seatUsage.pending}/${activeOrg.maxUsers} acessos em uso (${seatUsage.members} ativos, ${seatUsage.pending} pendentes).`
-              : 'Informe o e-mail e envie o convite.'}
-            {' '}
-            Isto cria um <strong>usuário da empresa</strong>, não um visitante do CRM.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
+      <Dialog
+        open={inviteOpen}
+        onOpenChange={(open) => {
+          setInviteOpen(open)
+          if (!open && !inviting) {
+            setInviteEmail('')
+            setInviteCargo('')
+            setInviteCargoRegion('')
+          }
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Criar convite</DialogTitle>
+            <DialogDescription>
+              {activeOrg
+                ? `${seatUsage.members + seatUsage.pending}/${activeOrg.maxUsers} acessos em uso (${seatUsage.members} ativos, ${seatUsage.pending} pendentes). `
+                : null}
+              Isto cria um usuário da empresa, não um visitante do CRM.
+            </DialogDescription>
+          </DialogHeader>
           <form
-            className="space-y-3"
+            className="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault()
               void handleInvite()
@@ -285,6 +416,7 @@ export function UsersPage() {
                 type="email"
                 required
                 autoComplete="email"
+                autoFocus
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
                 placeholder="funcionario@empresa.com"
@@ -303,12 +435,8 @@ export function UsersPage() {
                   <SelectTrigger id="users-invite-cargo">
                     <SelectValue placeholder="Selecione o cargo" />
                   </SelectTrigger>
-                  <SelectContent>
-                    {EMPLOYEE_CARGO_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
+                  <SelectContent className="max-h-80">
+                    <CargoSelectItems />
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
@@ -336,18 +464,6 @@ export function UsersPage() {
                 </div>
               ) : null}
             </div>
-            <Button
-              type="submit"
-              disabled={
-                inviting ||
-                !inviteEmail.trim() ||
-                !inviteCargo ||
-                (inviteCargo === 'analista' && !inviteCargoRegion) ||
-                atCapacity
-              }
-            >
-              {inviting ? 'Enviando...' : 'Enviar convite'}
-            </Button>
             {atCapacity ? (
               <p className="text-xs text-destructive">
                 Limite de acessos atingido. Peça ao Admin Master para aumentar o limite.
@@ -376,114 +492,76 @@ export function UsersPage() {
                 </Button>
               </div>
             ) : null}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>
+                Fechar
+              </Button>
+              <Button
+                type="submit"
+                disabled={
+                  inviting ||
+                  !inviteEmail.trim() ||
+                  !inviteCargo ||
+                  (inviteCargo === 'analista' && !inviteCargoRegion) ||
+                  atCapacity
+                }
+              >
+                {inviting ? 'Enviando...' : 'Enviar convite'}
+              </Button>
+            </div>
           </form>
-        </CardContent>
-      </Card>
+        </DialogContent>
+      </Dialog>
 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Users className="size-5" />
-            Membros da empresa
+            Funcionários da empresa
           </CardTitle>
+          {activeOrg ? (
+            <CardDescription>
+              {seatUsage.members + seatUsage.pending}/{activeOrg.maxUsers} acessos em uso (
+              {seatUsage.members} ativos, {seatUsage.pending} pendentes).
+            </CardDescription>
+          ) : null}
         </CardHeader>
         <CardContent className="space-y-4">
-          {loading ? (
-            <p className="text-sm text-muted-foreground">Carregando…</p>
-          ) : members.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nenhum membro ainda.</p>
-          ) : (
-            <div className="space-y-2">
-              {members.map((member) => {
-                const isSelf = user?.uid === member.uid
-                const showDelete = canDeleteMember(member)
-                return (
-                  <div
-                    key={member.id}
-                    className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div>
-                      <p className="text-sm font-medium">{member.name}</p>
-                      <p className="text-xs text-muted-foreground">{member.email}</p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {isPlatformAdmin ? (
-                        <ChangeAccountTypeControl
-                          uid={member.uid}
-                          name={member.name}
-                          orgId={member.orgId}
-                          currentType={resolveDisplayedAccountType(
-                            users.find((profile) => profile.uid === member.uid)?.role,
-                            member.orgRole,
-                          )}
-                          onChanged={() => void reload()}
-                        />
-                      ) : (
-                        <span className="text-xs text-muted-foreground">
-                          {member.orgRole === 'team'
-                            ? 'Funcionário'
-                            : orgRoleLabel(member.orgRole)}
-                        </span>
-                      )}
-                      {canChangeCargo(member) ? (
-                        <ChangeCargoControl
-                          uid={member.uid}
-                          name={member.name}
-                          orgId={member.orgId}
-                          currentCargo={member.cargo}
-                          currentRegion={member.cargoRegion}
-                          onChanged={() => void reload()}
-                        />
-                      ) : (
-                        <span className="text-xs text-muted-foreground">
-                          {formatMemberCargo(member.cargo, member.cargoRegion)}
-                          {!member.cargo && member.department
-                            ? ` · ${member.department}`
-                            : ''}
-                        </span>
-                      )}
-                      {isSelf ? (
-                        <Badge variant="secondary">Você</Badge>
-                      ) : showDelete ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => removeMemberDialog.requestDelete(member)}
-                        >
-                          <Trash2 className="size-3.5" />
-                          Excluir
-                        </Button>
-                      ) : (
-                        <Badge variant="outline">Admin</Badge>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="pl-9"
+              placeholder="Buscar por nome, e-mail ou cargo"
+              value={memberSearch}
+              onChange={(event) => setMemberSearch(event.target.value)}
+              aria-label="Buscar funcionários"
+            />
+          </div>
 
-          {pendingInvites.length > 0 ? (
-            <div className="space-y-2 border-t pt-4">
+          {staffInvites.length > 0 ? (
+            <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground">
                 Convites pendentes
               </p>
-              {pendingInvites.map((invite) => (
+              {staffInvites.map((invite) => (
                 <div
                   key={invite.id}
                   className="flex flex-col gap-2 rounded-lg border border-dashed p-3 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div>
-                    <p className="text-sm font-medium">{invite.email}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {inviteRoleLabel(invite.role)}
-                      {invite.cargo
-                        ? ` · ${formatMemberCargo(invite.cargo, invite.cargoRegion)}`
-                        : ''}{' '}
-                      · aguardando aceite
-                    </p>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{invite.email}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {inviteRoleLabel(invite.role)}
+                        {' · '}
+                        aguardando aceite
+                      </p>
+                    </div>
+                    {invite.cargo ? (
+                      <Badge className={cargoBadgeClassName(invite.cargo)}>
+                        {formatMemberCargo(invite.cargo, invite.cargoRegion)}
+                      </Badge>
+                    ) : null}
                   </div>
                   <Button
                     type="button"
@@ -498,65 +576,151 @@ export function UsersPage() {
               ))}
             </div>
           ) : null}
+
+          {loading ? (
+            <p className="text-sm text-muted-foreground">Carregando…</p>
+          ) : staffMembers.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum funcionário ainda.</p>
+          ) : filteredMembers.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhum funcionário encontrado para “{memberSearch.trim()}”.
+            </p>
+          ) : (
+            <div
+              className={
+                staffInvites.length > 0 ? 'space-y-1 border-t pt-4' : 'space-y-1'
+              }
+            >
+              {membersByAccountType.map((section, sectionIndex) => (
+                <div key={section.type} className="space-y-2">
+                  {sectionIndex > 0 ? (
+                    <div className="my-3 h-px bg-border" aria-hidden />
+                  ) : null}
+                  <p className="px-1 text-xs font-semibold text-muted-foreground">
+                    {section.label}
+                  </p>
+                  {section.members.map((member) => {
+                    const isSelf = user?.uid === member.uid
+                    const showDelete = canDeleteMember(member)
+                    const profile = profilesByUid.get(member.uid)
+                    const depth = cargoDepth(member.cargo)
+                    const roleText =
+                      member.orgRole === 'team'
+                        ? 'Funcionário'
+                        : orgRoleLabel(member.orgRole)
+                    const cargoText =
+                      !member.cargo && member.department
+                        ? member.department
+                        : formatMemberCargo(member.cargo, member.cargoRegion)
+                    const cargoDisplay =
+                      depth > 0 ? `↳ ${cargoText}` : cargoText
+                    const canEditPermissions =
+                      isPlatformAdmin &&
+                      (profile?.role === 'team' ||
+                        profile?.role === 'user' ||
+                        member.orgRole === 'team' ||
+                        member.orgRole === 'user')
+                    const canEdit =
+                      isPlatformAdmin || canChangeCargo(member) || canEditPermissions
+
+                    return (
+                      <div
+                        key={member.id}
+                        className="flex items-center justify-between gap-3 rounded-lg border p-3"
+                        style={
+                          depth > 0
+                            ? { marginLeft: `${depth * 0.75}rem` }
+                            : undefined
+                        }
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <MemberPhoto photoURL={profile?.photoURL} name={member.name} />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="truncate text-sm font-medium">{member.name}</p>
+                              {isSelf ? <Badge variant="secondary">Você</Badge> : null}
+                              <Badge
+                                className={cargoBadgeClassName(member.cargo)}
+                                title={cargoText}
+                              >
+                                {cargoDisplay}
+                              </Badge>
+                            </div>
+                            <p className="truncate text-xs text-muted-foreground">
+                              {member.email}
+                              {' · '}
+                              {roleText}
+                            </p>
+                          </div>
+                        </div>
+                        {canEdit || showDelete ? (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 shrink-0"
+                                aria-label={`Ações de ${member.name}`}
+                              >
+                                <MoreVertical className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              {canEdit ? (
+                                <DropdownMenuItem
+                                  className="gap-2"
+                                  onSelect={() => {
+                                    window.setTimeout(() => setEditTarget(member), 0)
+                                  }}
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                  Editar
+                                </DropdownMenuItem>
+                              ) : null}
+                              {showDelete ? (
+                                <DropdownMenuItem
+                                  className="gap-2 text-destructive focus:text-destructive"
+                                  onSelect={() => {
+                                    removeMemberDialog.requestDelete(member)
+                                  }}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                  Excluir
+                                </DropdownMenuItem>
+                              ) : null}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        ) : null}
+                      </div>
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {isAdmin || isPlatformAdmin ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Permissões por módulo</CardTitle>
-            <CardDescription>
-              Controle o acesso dos funcionários aos módulos. Gestão de Receitas fica
-              desligada por padrão.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {users.filter((u) => u.role === 'team' || u.role === 'user').length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Nenhum funcionário listado ainda (aparecem após aceitarem o convite).
-              </p>
-            ) : (
-              users
-                .filter((u) => u.role === 'team' || u.role === 'user')
-                .map((u) => {
-                  const perms = mergeModulePermissions(u.modulePermissions)
-                  return (
-                    <div key={u.uid} className="rounded-lg border p-3">
-                      <p className="mb-2 text-sm font-medium">
-                        {u.name}{' '}
-                        <span className="text-muted-foreground">({u.email})</span>
-                      </p>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {(
-                          [
-                            ['visitors', 'Visitantes'],
-                            ['planning', 'Planejamento'],
-                            ['finance', 'Financeiro'],
-                            ['revenue', 'Gestão de Receitas'],
-                            ['reports', 'Relatórios'],
-                          ] as const
-                        ).map(([key, label]) => (
-                          <label
-                            key={key}
-                            className="flex items-center justify-between text-sm"
-                          >
-                            <span>{label}</span>
-                            <Switch
-                              aria-label={`${label} para ${u.name}`}
-                              checked={perms[key]}
-                              onCheckedChange={(checked) =>
-                                void handleModuleToggle(u.uid, key, checked)
-                              }
-                            />
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  )
-                })
-            )}
-          </CardContent>
-        </Card>
+      {editTarget ? (
+        <EditMemberDialog
+          member={editTarget}
+          profile={profilesByUid.get(editTarget.uid)}
+          canChangeType={isPlatformAdmin}
+          canChangeCargo={canChangeCargo(editTarget)}
+          canEditPermissions={
+            isPlatformAdmin &&
+            (profilesByUid.get(editTarget.uid)?.role === 'team' ||
+              profilesByUid.get(editTarget.uid)?.role === 'user' ||
+              editTarget.orgRole === 'team' ||
+              editTarget.orgRole === 'user')
+          }
+          open={Boolean(editTarget)}
+          onOpenChange={(open) => {
+            if (!open) setEditTarget(null)
+          }}
+          onChanged={() => void reload()}
+        />
       ) : null}
 
       <ConfirmDeleteDialog

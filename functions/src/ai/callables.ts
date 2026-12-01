@@ -49,7 +49,7 @@ const PRODUCT_SYSTEM = `Você é o assistente do Promover Experience e está res
 - Responda em português do Brasil, de forma clara. Quando perguntarem como usar um recurso, explique o caminho menu → tela → ação.
 - Baseie instruções do produto no manual e no bloco de papel do usuário. Não invente botões, rotas ou telas; se a resposta não estiver documentada, diga isso.
 - Não execute ações no sistema; só oriente. Respeite as permissões do papel atual e diga a quem pedir acesso quando necessário.
-- DISTINÇÃO CRÍTICA: funcionário/usuário da empresa/convidar equipe = menu Usuários. Visitante = CRM/portal da visita. Nunca confunda os dois.`
+- DISTINÇÃO CRÍTICA: funcionário/usuário da empresa/convidar equipe = menu Funcionários. Visitante = CRM/portal da visita. Nunca confunda os dois.`
 
 const GENERAL_SYSTEM = `Você é um assistente conversacional geral, útil e bem informado. Responda à pergunta atual sobre qualquer tema, sem redirecionar a conversa para o Promover Experience e sem limitar os assuntos ao aplicativo. Converse, explique, ajude a pesquisar, compare opções, escreva e raciocine normalmente.
 - Responda em português do Brasil, salvo se o usuário pedir outro idioma. Seja claro, natural e adapte o nível de detalhe ao pedido.
@@ -136,7 +136,7 @@ function mockHelpAnswer(
       q.includes('usuário') ||
       q.includes('equipe')
     ) {
-      return 'Convidar ou remover **funcionários/usuários da empresa** é só do **Admin da empresa** no menu **Usuários** (ou do Admin Master em Administradores no console). Você não tem essa permissão. Isso não é o cadastro de Visitantes.'
+      return 'Convidar ou remover **funcionários/usuários da empresa** é só do **Admin da empresa** no menu **Funcionários** (ou do Admin Master em Administradores no console). Você não tem essa permissão. Isso não é o cadastro de Visitantes.'
     }
     if (
       (q.includes('pasta') || q.includes('empresa')) &&
@@ -157,19 +157,19 @@ function mockHelpAnswer(
         '1. No console Master, abra **Administradores**.',
         '2. Escolha a pasta do cliente, informe o e-mail e clique em **Enviar convite**.',
         '3. Copie o link se quiser enviar por outro canal.',
-        'Funcionários (equipe) são convidados depois pelo Admin da empresa no menu **Usuários** da pasta — não use Visitantes.',
+        'Funcionários (equipe) são convidados depois pelo Admin da empresa no menu **Funcionários** da pasta — não use Visitantes.',
       ].join('\n')
     }
     if (roleLabel.includes('Admin') || roleLabel.includes('empresa')) {
       return [
         'Para criar/convidar um **funcionário** (usuário da empresa):',
-        '1. Menu **Usuários**.',
+        '1. Menu **Funcionários**.',
         '2. Informe o e-mail, escolha o perfil (ex.: Funcionário) e clique em **Enviar convite**.',
         '3. Use **Copiar link** se preferir enviar o convite manualmente.',
         'Isso não é cadastro de visitante — visitantes ficam em **Visitantes**.',
       ].join('\n')
     }
-    return 'Para criar um **funcionário**, peça ao **Admin da empresa** (menu **Usuários**) ou ao Admin Master. Não use o menu Visitantes.'
+    return 'Para criar um **funcionário**, peça ao **Admin da empresa** (menu **Funcionários**) ou ao Admin Master. Não use o menu Visitantes.'
   }
 
   if (q.includes('agenda') || q.includes('compromisso') || q.includes('programa')) {
@@ -189,7 +189,7 @@ function mockHelpAnswer(
     return 'Playbooks ficam em **Configurações → Playbooks**. Crie o modelo e aplique no detalhe da visita com a data de início.'
   }
   if (q.includes('portal') || (q.includes('visitante') && !q.includes('funcion'))) {
-    return 'No detalhe da visita, seção **Portal do visitante**: gere o link, copie ou envie o QR. Cadastre visitantes em **Visitantes** e vincule à visita. (Funcionário da empresa = menu **Usuários**, não Visitantes.)'
+    return 'No detalhe da visita, seção **Portal do visitante**: gere o link, copie ou envie o QR. Cadastre visitantes em **Visitantes** e vincule à visita. (Funcionário da empresa = menu **Funcionários**, não Visitantes.)'
   }
   if (q.includes('calendar') || q.includes('google')) {
     return 'Em **Configurações**, conecte o Google Calendar. Depois sincronize na **Programação**.'

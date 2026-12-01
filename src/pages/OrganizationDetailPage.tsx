@@ -222,6 +222,9 @@ const MASTER_RESERVED_ORG_SLUGS = new Set([
   'pastas',
   'administradores',
   'usuarios',
+  'membros',
+  'funcionarios',
+  'clientes',
   'perfil',
   'lixeira',
   'configuracoes',
@@ -996,7 +999,7 @@ export function OrganizationDetailPage() {
                     <PopoverContent className="max-w-xs p-3 text-sm text-muted-foreground">
                       O Master pode remover acessos aqui. Use Adicionar admin para convidar o
                       administrador da pasta; depois ele convida os funcionários no menu
-                      Usuários.
+                      Funcionários.
                     </PopoverContent>
                   </Popover>
                 </div>

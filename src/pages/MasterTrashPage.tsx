@@ -342,7 +342,7 @@ export function MasterTrashPage() {
         description={
           permanentDialog.target
             ? permanentDialog.target.kind === 'pasta'
-              ? `A pasta "${permanentDialog.target.name}" será removida de forma definitiva. Esta ação não pode ser desfeita.`
+              ? `A pasta "${permanentDialog.target.name}" e todos os dados vinculados (membros, convites, visitas, visitantes, finanças, documentos, etc.) serão removidos de forma definitiva. Contas de login Auth não são apagadas — apenas o vínculo com a pasta. Esta ação não pode ser desfeita.`
               : `O usuário "${permanentDialog.target.name}" será removido de forma definitiva. A conta de login Auth não é apagada automaticamente.`
             : undefined
         }

@@ -624,16 +624,16 @@ export function SettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <UserPlus className="h-5 w-5" />
-              Usuários da empresa
+              Funcionários da empresa
             </CardTitle>
             <CardDescription>
               Convites de funcionários e permissões de módulos ficam no menu{' '}
-              <strong>Usuários</strong> da barra lateral.
+              <strong>Funcionários</strong> da barra lateral.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <Button asChild>
-              <Link to="/usuarios">Abrir Usuários</Link>
+              <Link to="/funcionarios">Abrir Funcionários</Link>
             </Button>
           </CardContent>
         </Card>

@@ -273,7 +273,16 @@ export function isNavAllowed(
   if (path === '/empresas' || path.startsWith('/empresas/')) {
     return isAdmin || role === 'admin'
   }
-  if (path === '/usuarios' || path.startsWith('/usuarios/')) {
+  if (
+    path === '/funcionarios' ||
+    path.startsWith('/funcionarios/') ||
+    path === '/clientes' ||
+    path.startsWith('/clientes/') ||
+    path === '/membros' ||
+    path.startsWith('/membros/') ||
+    path === '/usuarios' ||
+    path.startsWith('/usuarios/')
+  ) {
     return canManageOrgUsers(isAdmin, isOrgAdmin)
   }
   if (path === '/receitas' || path.startsWith('/receitas/')) {

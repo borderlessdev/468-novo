@@ -35,6 +35,7 @@ import { OrganizationsPastasPage } from '@/pages/OrganizationsPastasPage'
 import { OrganizationDetailPage } from '@/pages/OrganizationDetailPage'
 import { MasterUsersPage } from '@/pages/MasterUsersPage'
 import { MasterTrashPage } from '@/pages/MasterTrashPage'
+import { ClientsPage } from '@/pages/ClientsPage'
 import { UsersPage } from '@/pages/UsersPage'
 import { MasterShell } from '@/components/layout/MasterShell'
 
@@ -93,7 +94,10 @@ export default function App() {
               <Route path="/orcamento" element={<BudgetPage />} />
               <Route path="/financeiro" element={<FinancePage />} />
               <Route path="/receitas" element={<RevenuePage />} />
-              <Route path="/usuarios" element={<UsersPage />} />
+              <Route path="/funcionarios" element={<UsersPage />} />
+              <Route path="/clientes" element={<ClientsPage />} />
+              <Route path="/membros" element={<Navigate to="/funcionarios" replace />} />
+              <Route path="/usuarios" element={<Navigate to="/funcionarios" replace />} />
               <Route path="/relatorios" element={<ReportsPage />} />
               <Route path="/configuracoes" element={<SettingsPage />} />
               <Route path="/configuracoes/playbooks" element={<PlaybooksPage />} />

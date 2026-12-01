@@ -366,10 +366,13 @@ service cloud.firestore {
         && canAccessOrg(request.resource.data.orgId)
         && reservationId == request.resource.data.orgId + '__' + request.resource.data.pvNumber;
       allow update: if false;
-      allow delete: if isSignedIn()
-        && !isClientUser()
-        && canAccessOrg(resource.data.orgId)
-        && (!('source' in resource.data) || resource.data.source != 'import');
+      allow delete: if isPlatformAdmin()
+        || (
+          isSignedIn()
+          && !isClientUser()
+          && canAccessOrg(resource.data.orgId)
+          && (!('source' in resource.data) || resource.data.source != 'import')
+        );
     }
 
     // get: autenticado (IDs vêm de visitVisitors já protegido).
@@ -496,9 +499,12 @@ service cloud.firestore {
         && request.resource.data.visitId == resource.data.visitId
         && request.resource.data.clientUserId == resource.data.clientUserId
         && request.resource.data.createdBy == resource.data.createdBy;
-      allow delete: if !isClientUser()
-        && canAccessOrg(resource.data.orgId)
-        && resource.data.status == 'draft';
+      allow delete: if isPlatformAdmin()
+        || (
+          !isClientUser()
+          && canAccessOrg(resource.data.orgId)
+          && resource.data.status == 'draft'
+        );
     }
 
     match /budgetItems/{itemId} {
@@ -535,10 +541,13 @@ service cloud.firestore {
         && !('financeItemId' in request.resource.data)
         && !('decidedBy' in request.resource.data)
         && !('decidedAt' in request.resource.data);
-      allow delete: if !isClientUser()
-        && canAccessOrg(resource.data.orgId)
-        && resource.data.budgetStatus == 'draft'
-        && resource.data.decision == 'pending';
+      allow delete: if isPlatformAdmin()
+        || (
+          !isClientUser()
+          && canAccessOrg(resource.data.orgId)
+          && resource.data.budgetStatus == 'draft'
+          && resource.data.decision == 'pending'
+        );
     }
 
     // Firebase Extension "Trigger Email" — fila de envio (SMTP/SendGrid/etc.)
@@ -586,7 +595,8 @@ service cloud.firestore {
         || resource.data.actorId == request.auth.uid
         || (resource.data.visitId is string && canReadVisit(resource.data.visitId))
       );
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isPlatformAdmin();
     }
 
     match /invites/{inviteId} {
@@ -729,7 +739,8 @@ service cloud.firestore {
           request.resource.data.token
         );
 
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isPlatformAdmin();
     }
 
     match /playbooks/{playbookId} {
@@ -756,7 +767,8 @@ service cloud.firestore {
       allow create: if false;
       allow read: if isSignedIn()
         && (isAdmin() || resource.data.createdBy == request.auth.uid);
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isPlatformAdmin();
     }
 
     // Status "público" da conexão de calendário: só o dono lê e este doc NUNCA

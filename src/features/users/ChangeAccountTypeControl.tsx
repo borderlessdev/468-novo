@@ -27,6 +27,8 @@ interface ChangeAccountTypeControlProps {
   name: string
   orgId?: string
   currentType: AccountType
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onChanged: () => void
 }
 
@@ -35,32 +37,29 @@ export function ChangeAccountTypeControl({
   name,
   orgId,
   currentType,
+  open,
+  onOpenChange,
   onChanged,
 }: ChangeAccountTypeControlProps) {
   const [selected, setSelected] = useState<AccountType>(currentType)
-  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
+    if (!open) return
     setSelected(currentType)
-  }, [currentType])
-  const [saving, setSaving] = useState(false)
-  const shown = selected === currentType ? currentType : selected
-
-  const requestChange = () => {
-    if (shown === currentType) return
-    setConfirmOpen(true)
-  }
+  }, [open, currentType])
 
   const confirmChange = async () => {
+    if (selected === currentType) return
     setSaving(true)
     try {
       await changeUserAccountType({
         uid,
-        accountType: shown,
+        accountType: selected,
         orgId,
       })
-      toast.success(`Tipo de ${name} atualizado para ${accountTypeLabel(shown)}.`)
-      setConfirmOpen(false)
+      toast.success(`Tipo de ${name} atualizado para ${accountTypeLabel(selected)}.`)
+      onOpenChange(false)
       onChanged()
     } catch (error) {
       console.error(error)
@@ -75,58 +74,58 @@ export function ChangeAccountTypeControl({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Select
-        value={shown}
-        onValueChange={(value) => setSelected(value as AccountType)}
-      >
-        <SelectTrigger className="h-8 w-[220px]" aria-label={`Tipo de ${name}`}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {ACCOUNT_TYPE_OPTIONS.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={shown === currentType || saving}
-        onClick={requestChange}
-      >
-        Alterar tipo
-      </Button>
-
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Alterar tipo de usuário?</DialogTitle>
-            <DialogDescription>
-              {name} passará de {accountTypeLabel(currentType)} para {accountTypeLabel(shown)}.
-              A conta e os demais dados permanecem. Administrador master não fica vinculado
-              a uma empresa. Os outros perfis continuam na empresa em que já estão. Se o
-              acesso de master mudar, a pessoa precisa atualizar a página ou entrar de novo.
-            </DialogDescription>
-          </DialogHeader>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Alterar tipo de usuário</DialogTitle>
+          <DialogDescription>
+            {name} está como {accountTypeLabel(currentType)}. A conta e os demais dados
+            permanecem. Administrador master não fica vinculado a uma empresa. Se o acesso
+            de master mudar, a pessoa precisa atualizar a página ou entrar de novo.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          <Select
+            value={selected}
+            onValueChange={(value) => setSelected(value as AccountType)}
+            disabled={saving}
+          >
+            <SelectTrigger aria-label={`Tipo de ${name}`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ACCOUNT_TYPE_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {selected !== currentType ? (
+            <p className="text-xs text-muted-foreground">
+              Novo tipo:{' '}
+              <span className="font-medium text-foreground">{accountTypeLabel(selected)}</span>
+            </p>
+          ) : null}
           <div className="flex justify-end gap-2">
             <Button
               type="button"
               variant="outline"
               disabled={saving}
-              onClick={() => setConfirmOpen(false)}
+              onClick={() => onOpenChange(false)}
             >
               Cancelar
             </Button>
-            <Button type="button" disabled={saving} onClick={() => void confirmChange()}>
+            <Button
+              type="button"
+              disabled={saving || selected === currentType}
+              onClick={() => void confirmChange()}
+            >
               {saving ? 'Salvando...' : 'Confirmar alteração'}
             </Button>
           </div>
-        </DialogContent>
-      </Dialog>
-    </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -4,6 +4,8 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  type DocumentReference,
+  type QueryDocumentSnapshot,
   getDoc,
   getDocs,
   onSnapshot,
@@ -12,12 +14,56 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore'
-import { db } from '@/lib/firebase'
+import { deleteObject, listAll, ref as storageRef } from 'firebase/storage'
+import { db, storage } from '@/lib/firebase'
 import { organizationMemberId } from '@/lib/org'
 import { isCargoRegion, isEmployeeCargo } from '@/lib/cargo'
 import { getTrashExpiresAt } from '@/lib/trash'
 import type { InviteRole, Organization, OrganizationMember, OrgRole } from '@/types'
+
+const FIRESTORE_BATCH_LIMIT = 400
+const FIRESTORE_IN_LIMIT = 30
+
+async function commitDeletes(refs: DocumentReference[]): Promise<void> {
+  for (let i = 0; i < refs.length; i += FIRESTORE_BATCH_LIMIT) {
+    const batch = writeBatch(db)
+    for (const ref of refs.slice(i, i + FIRESTORE_BATCH_LIMIT)) {
+      batch.delete(ref)
+    }
+    await batch.commit()
+  }
+}
+
+async function deleteByOrgId(collectionName: string, orgId: string): Promise<void> {
+  const snap = await getDocs(query(collection(db, collectionName), where('orgId', '==', orgId)))
+  await commitDeletes(snap.docs.map((item) => item.ref))
+}
+
+async function deleteByVisitIds(collectionName: string, visitIds: string[]): Promise<void> {
+  if (visitIds.length === 0) return
+  const refs: DocumentReference[] = []
+  for (let i = 0; i < visitIds.length; i += FIRESTORE_IN_LIMIT) {
+    const chunk = visitIds.slice(i, i + FIRESTORE_IN_LIMIT)
+    const snap = await getDocs(
+      query(collection(db, collectionName), where('visitId', 'in', chunk)),
+    )
+    refs.push(...snap.docs.map((item) => item.ref))
+  }
+  await commitDeletes(refs)
+}
+
+async function deleteStorageFolder(path: string): Promise<void> {
+  try {
+    const folder = storageRef(storage, path)
+    const listed = await listAll(folder)
+    await Promise.all(listed.items.map((item) => deleteObject(item).catch(() => undefined)))
+    await Promise.all(listed.prefixes.map((prefix) => deleteStorageFolder(prefix.fullPath)))
+  } catch {
+    // Pasta inexistente ou sem permissão — segue a exclusão dos docs.
+  }
+}
 
 const organizationsCol = collection(db, 'organizations')
 const membersCol = collection(db, 'organizationMembers')
@@ -270,15 +316,20 @@ export async function removeOrganizationMember(
 ): Promise<void> {
   await deleteDoc(doc(membersCol, organizationMemberId(orgId, uid)))
 
-  const userRef = doc(db, 'users', uid)
-  const userSnap = await getDoc(userRef)
-  if (!userSnap.exists()) return
-  const data = userSnap.data()
-  if (data.orgId === orgId) {
-    await updateDoc(userRef, {
-      orgId: deleteField(),
-      updatedAt: serverTimestamp(),
-    })
+  try {
+    const userRef = doc(db, 'users', uid)
+    const userSnap = await getDoc(userRef)
+    if (!userSnap.exists()) return
+    const data = userSnap.data()
+    if (data.orgId === orgId) {
+      await updateDoc(userRef, {
+        orgId: deleteField(),
+        updatedAt: serverTimestamp(),
+      })
+    }
+  } catch (error) {
+    // Vínculo já removido; limpar orgId no perfil é best-effort.
+    console.error('Não foi possível limpar orgId do perfil após excluir membro', error)
   }
 }
 
@@ -394,8 +445,9 @@ export async function restoreOrganization(orgId: string): Promise<void> {
 }
 
 /**
- * Exclui a pasta do cliente de forma permanente: remove membros, convites e o documento.
- * Não apaga contas Auth nem dados operacionais (visitas etc.).
+ * Exclui a pasta do cliente de forma permanente (Master):
+ * remove vínculos, dados operacionais, arquivos de storage e o documento da org.
+ * Não apaga contas Firebase Auth — só desvincula `users.orgId`.
  */
 export async function deleteOrganization(orgId: string): Promise<void> {
   const org = await getOrganization(orgId)
@@ -403,15 +455,66 @@ export async function deleteOrganization(orgId: string): Promise<void> {
     throw new Error('Cliente não encontrado')
   }
 
-  const [members, inviteSnap] = await Promise.all([
-    listOrganizationMembers(orgId),
-    getDocs(query(collection(db, 'invites'), where('orgId', '==', orgId))),
-  ])
+  const visitsSnap = await getDocs(query(collection(db, 'visits'), where('orgId', '==', orgId)))
+  const visitIds = visitsSnap.docs.map((item) => item.id)
 
-  await Promise.all(inviteSnap.docs.map((inviteDoc) => deleteDoc(inviteDoc.ref)))
+  // Arquivos anexados às visitas (e logo da pasta).
+  const documentDocs: QueryDocumentSnapshot[] = []
+  for (let i = 0; i < visitIds.length; i += FIRESTORE_IN_LIMIT) {
+    const chunk = visitIds.slice(i, i + FIRESTORE_IN_LIMIT)
+    const snap = await getDocs(
+      query(collection(db, 'documents'), where('visitId', 'in', chunk)),
+    )
+    documentDocs.push(...snap.docs)
+  }
+  await Promise.all(
+    documentDocs.map(async (item) => {
+      const path = item.data().storagePath
+      if (typeof path === 'string' && path) {
+        await deleteObject(storageRef(storage, path)).catch(() => undefined)
+      }
+    }),
+  )
+  await Promise.all(visitIds.map((visitId) => deleteStorageFolder(`visits/${visitId}`)))
+  if (org.logoStoragePath) {
+    await deleteObject(storageRef(storage, org.logoStoragePath)).catch(() => undefined)
+  }
+  await deleteStorageFolder(`organizations/${orgId}`)
 
-  for (const member of members) {
-    await removeOrganizationMember(orgId, member.uid)
+  // Filhos das visitas (sem orgId no documento).
+  await deleteByVisitIds('visitVisitors', visitIds)
+  await deleteByVisitIds('activities', visitIds)
+  await deleteByVisitIds('tasks', visitIds)
+  await deleteByVisitIds('financeItems', visitIds)
+  await deleteByVisitIds('revenueItems', visitIds)
+  await deleteByVisitIds('documents', visitIds)
+  await deleteByVisitIds('documentPlaceholders', visitIds)
+  await deleteByVisitIds('visitGuestLinks', visitIds)
+  await deleteByVisitIds('visitFeedbacks', visitIds)
+  await deleteByVisitIds('activityLogs', visitIds)
+
+  // Coleções com orgId.
+  await deleteByOrgId('visits', orgId)
+  await deleteByOrgId('visitors', orgId)
+  await deleteByOrgId('pvReservations', orgId)
+  await deleteByOrgId('budgets', orgId)
+  await deleteByOrgId('budgetItems', orgId)
+  await deleteByOrgId('playbooks', orgId)
+  await deleteByOrgId('emailLogs', orgId)
+  await deleteByOrgId('invites', orgId)
+  await deleteByOrgId('organizationMembers', orgId)
+
+  // Desvincula perfis que ainda apontam para a pasta (não apaga Auth).
+  const usersSnap = await getDocs(query(collection(db, 'users'), where('orgId', '==', orgId)))
+  for (let i = 0; i < usersSnap.docs.length; i += FIRESTORE_BATCH_LIMIT) {
+    const batch = writeBatch(db)
+    for (const userDoc of usersSnap.docs.slice(i, i + FIRESTORE_BATCH_LIMIT)) {
+      batch.update(userDoc.ref, {
+        orgId: deleteField(),
+        updatedAt: serverTimestamp(),
+      })
+    }
+    await batch.commit()
   }
 
   await deleteDoc(doc(organizationsCol, orgId))

@@ -15,11 +15,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  CARGO_REGION_OPTIONS,
-  EMPLOYEE_CARGO_OPTIONS,
-  formatMemberCargo,
-} from '@/lib/cargo'
+import { CargoSelectItems } from '@/features/users/CargoSelectItems'
+import { CARGO_REGION_OPTIONS, formatMemberCargo } from '@/lib/cargo'
 import { changeEmployeeCargo } from '@/services/employeeCargo'
 import type { CargoRegion, EmployeeCargo } from '@/types'
 
@@ -29,7 +26,8 @@ interface ChangeCargoControlProps {
   orgId: string
   currentCargo?: EmployeeCargo
   currentRegion?: CargoRegion
-  disabled?: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onChanged: () => void
 }
 
@@ -39,18 +37,19 @@ export function ChangeCargoControl({
   orgId,
   currentCargo,
   currentRegion,
-  disabled = false,
+  open,
+  onOpenChange,
   onChanged,
 }: ChangeCargoControlProps) {
   const [cargo, setCargo] = useState<EmployeeCargo | ''>(currentCargo ?? '')
   const [region, setRegion] = useState<CargoRegion | ''>(currentRegion ?? '')
-  const [confirmOpen, setConfirmOpen] = useState(false)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
+    if (!open) return
     setCargo(currentCargo ?? '')
     setRegion(currentRegion ?? '')
-  }, [currentCargo, currentRegion])
+  }, [open, currentCargo, currentRegion])
 
   const dirty =
     cargo !== '' &&
@@ -59,17 +58,18 @@ export function ChangeCargoControl({
         ? region !== (currentRegion ?? '')
         : Boolean(currentRegion)))
 
-  const requestChange = () => {
-    if (!cargo || !dirty) return
+  const nextLabel = formatMemberCargo(
+    cargo || undefined,
+    cargo === 'analista' ? (region as CargoRegion) || undefined : undefined,
+  )
+  const currentLabel = formatMemberCargo(currentCargo, currentRegion)
+
+  const confirmChange = async () => {
+    if (!cargo) return
     if (cargo === 'analista' && !region) {
       toast.error('Selecione a região do analista.')
       return
     }
-    setConfirmOpen(true)
-  }
-
-  const confirmChange = async () => {
-    if (!cargo) return
     setSaving(true)
     try {
       await changeEmployeeCargo({
@@ -84,7 +84,7 @@ export function ChangeCargoControl({
           cargo === 'analista' ? (region as CargoRegion) : null,
         )}.`,
       )
-      setConfirmOpen(false)
+      onOpenChange(false)
       onChanged()
     } catch (error) {
       console.error(error)
@@ -98,87 +98,74 @@ export function ChangeCargoControl({
     }
   }
 
-  const nextLabel = formatMemberCargo(
-    cargo || undefined,
-    cargo === 'analista' ? (region as CargoRegion) || undefined : undefined,
-  )
-  const currentLabel = formatMemberCargo(currentCargo, currentRegion)
-
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Select
-        value={cargo || undefined}
-        onValueChange={(value) => {
-          setCargo(value as EmployeeCargo)
-          if (value !== 'analista') setRegion('')
-        }}
-        disabled={disabled || saving}
-      >
-        <SelectTrigger className="h-8 w-[220px]" aria-label={`Cargo de ${name}`}>
-          <SelectValue placeholder="Sem cargo" />
-        </SelectTrigger>
-        <SelectContent>
-          {EMPLOYEE_CARGO_OPTIONS.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {cargo === 'analista' ? (
-        <Select
-          value={region || undefined}
-          onValueChange={(value) => setRegion(value as CargoRegion)}
-          disabled={disabled || saving}
-        >
-          <SelectTrigger className="h-8 w-[100px]" aria-label={`Região de ${name}`}>
-            <SelectValue placeholder="Região" />
-          </SelectTrigger>
-          <SelectContent>
-            {CARGO_REGION_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : null}
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={
-          disabled || saving || !dirty || (cargo === 'analista' && !region)
-        }
-        onClick={requestChange}
-      >
-        Alterar cargo
-      </Button>
-
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Alterar cargo?</DialogTitle>
-            <DialogDescription>
-              {name} passará de {currentLabel} para {nextLabel}. O tipo de conta e as
-              permissões da empresa não mudam — só o cargo do organograma.
-            </DialogDescription>
-          </DialogHeader>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Alterar cargo</DialogTitle>
+          <DialogDescription>
+            {name} está como {currentLabel}. O tipo de conta e as permissões da empresa não
+            mudam — só o cargo do organograma.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          <Select
+            value={cargo || undefined}
+            onValueChange={(value) => {
+              setCargo(value as EmployeeCargo)
+              if (value !== 'analista') setRegion('')
+            }}
+            disabled={saving}
+          >
+            <SelectTrigger aria-label={`Cargo de ${name}`}>
+              <SelectValue placeholder="Selecione o cargo" />
+            </SelectTrigger>
+            <SelectContent className="max-h-80">
+              <CargoSelectItems />
+            </SelectContent>
+          </Select>
+          {cargo === 'analista' ? (
+            <Select
+              value={region || undefined}
+              onValueChange={(value) => setRegion(value as CargoRegion)}
+              disabled={saving}
+            >
+              <SelectTrigger aria-label={`Região de ${name}`}>
+                <SelectValue placeholder="Região" />
+              </SelectTrigger>
+              <SelectContent>
+                {CARGO_REGION_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
+          {dirty ? (
+            <p className="text-xs text-muted-foreground">
+              Novo cargo: <span className="font-medium text-foreground">{nextLabel}</span>
+            </p>
+          ) : null}
           <div className="flex justify-end gap-2">
             <Button
               type="button"
               variant="outline"
               disabled={saving}
-              onClick={() => setConfirmOpen(false)}
+              onClick={() => onOpenChange(false)}
             >
               Cancelar
             </Button>
-            <Button type="button" disabled={saving} onClick={() => void confirmChange()}>
+            <Button
+              type="button"
+              disabled={saving || !dirty || (cargo === 'analista' && !region)}
+              onClick={() => void confirmChange()}
+            >
               {saving ? 'Salvando...' : 'Confirmar'}
             </Button>
           </div>
-        </DialogContent>
-      </Dialog>
-    </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }

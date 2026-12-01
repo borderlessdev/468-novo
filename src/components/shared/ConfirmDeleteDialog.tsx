@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -75,16 +75,20 @@ export function useConfirmDelete<T extends ConfirmDeleteTarget>() {
   const [open, setOpen] = useState(false)
   const [target, setTarget] = useState<T | null>(null)
   const [loading, setLoading] = useState(false)
+  const targetRef = useRef<T | null>(null)
 
   const requestDelete = useCallback((item: T) => {
+    targetRef.current = item
     setTarget(item)
-    setOpen(true)
+    // Abre no próximo tick para não conflitar com DropdownMenu/Radix focus.
+    window.setTimeout(() => setOpen(true), 0)
   }, [])
 
   const close = useCallback(() => {
     if (loading) return
     setOpen(false)
     setTarget(null)
+    targetRef.current = null
   }, [loading])
 
   const handleOpenChange = useCallback(
@@ -95,20 +99,19 @@ export function useConfirmDelete<T extends ConfirmDeleteTarget>() {
     [close],
   )
 
-  const confirm = useCallback(
-    async (onConfirm: (item: T) => void | Promise<void>) => {
-      if (!target) return
-      setLoading(true)
-      try {
-        await onConfirm(target)
-        setOpen(false)
-        setTarget(null)
-      } finally {
-        setLoading(false)
-      }
-    },
-    [target],
-  )
+  const confirm = useCallback(async (onConfirm: (item: T) => void | Promise<void>) => {
+    const item = targetRef.current
+    if (!item) return
+    setLoading(true)
+    try {
+      await onConfirm(item)
+      setOpen(false)
+      setTarget(null)
+      targetRef.current = null
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   return {
     open,

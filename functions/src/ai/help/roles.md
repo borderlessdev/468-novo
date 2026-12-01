@@ -10,8 +10,8 @@ Use este guia para saber o que cada tipo de usuário pode fazer no app.
 
 ## Admin da empresa (org_admin)
 - Gerencia a própria pasta (dono da empresa).
-- Convida funcionários em **Usuários** (`/usuarios`) com um **cargo** do organograma; remove/exclui funcionários.
-- **Altera o cargo** dos funcionários (e o próprio). Não altera o tipo de conta de outro admin da empresa — isso é do Master.
+- Convida funcionários em **Funcionários** (`/funcionarios`) com um **cargo** do organograma; remove/exclui funcionários.
+- **Altera o cargo** dos funcionários. O próprio cargo/posição do admin da empresa só o **Admin Master** altera.
 - Define **Whitelabel** (logo) da própria empresa em Configurações — funcionários herdam automaticamente.
 - Opera visitas, portal, financeiro, relatórios e playbooks da pasta.
 - Também cria convites de cliente na visita e convites de portal/convidados.
@@ -19,7 +19,7 @@ Use este guia para saber o que cada tipo de usuário pode fazer no app.
 ## Cargo (organograma)
 - Metadado do funcionário (CEO, Gestão de Eventos, Criativos, Coordenadora, ADM, NACT, FINAN, Analista + região, etc.).
 - **Não muda permissões** de módulo. Serve para identificação no organograma.
-- Definido no convite e alterável depois só pelo Admin da empresa (ou Master).
+- Definido no convite. Funcionários: Admin da empresa ou Master. Cargo do **admin da empresa**: só o Master.
 
 ## Usuário operacional (user)
 - Cria e gerencia visitas (escrita operacional).

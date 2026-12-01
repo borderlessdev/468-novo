@@ -16,7 +16,7 @@ function asToken(token: unknown): Record<string, unknown> {
 /**
  * Altera o cargo (organograma) de um membro da empresa.
  * Master ou admin da mesma empresa. Não muda orgRole / tipo de conta.
- * Admin da empresa não altera cargo de outro org_admin.
+ * Cargo do admin da empresa (org_admin): só o Master altera (nem o próprio admin).
  */
 export const changeEmployeeCargo = onCall(async (request) => {
   if (!request.auth?.uid) {
@@ -58,10 +58,10 @@ export const changeEmployeeCargo = onCall(async (request) => {
           'Apenas o admin da empresa pode alterar o cargo dos funcionários.',
         )
       }
-      if (targetOrgRole === 'org_admin' && targetUid !== callerUid) {
+      if (targetOrgRole === 'org_admin') {
         throw new HttpsError(
           'permission-denied',
-          'Não é permitido alterar o cargo de outro administrador da empresa.',
+          'Apenas o Admin Master pode alterar o cargo do administrador da empresa.',
         )
       }
     }
