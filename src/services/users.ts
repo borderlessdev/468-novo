@@ -36,7 +36,7 @@ export async function getUsersByIds(uids: string[]): Promise<UserProfile[]> {
 
 function mapUserProfile(data: Record<string, unknown>): UserProfile {
   return {
-    ...(data as UserProfile),
+    ...(data as unknown as UserProfile),
     isDeleted: data.isDeleted === true,
     deletedAt: data.deletedAt,
     deletedBy: data.deletedBy ? String(data.deletedBy) : undefined,
