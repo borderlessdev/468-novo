@@ -1,12 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { AppSelect } from '@/components/shared/AppSelect'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { getRealizedValue } from '@/lib/financeMetrics'
 import { formatCurrency } from '@/lib/utils'
 import { listBudgetItemsByOrg } from '@/services/budgets'
@@ -94,15 +88,18 @@ export function BudgetComparisonReport({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <Select value={visitId} onValueChange={setVisitId}>
-          <SelectTrigger className="sm:w-72"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todas">Todas as visitas</SelectItem>
-            {visits.map((visit) => (
-              <SelectItem key={visit.id} value={visit.id}>{visit.title}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <AppSelect
+          value={visitId}
+          onValueChange={setVisitId}
+          placeholder="Filtrar por visita"
+          emptyMessage="Nenhuma visita cadastrada ainda."
+          triggerClassName="sm:w-72"
+          leadingOption={{ value: 'todas', label: 'Todas as visitas' }}
+          options={visits.map((visit) => ({
+            value: visit.id,
+            label: visit.title,
+          }))}
+        />
         <div className="grid gap-3 sm:grid-cols-3">
           <p className="text-sm">Orçado: <strong>{textMoney(totals.orcado)}</strong></p>
           <p className="text-sm">Aprovado: <strong>{textMoney(totals.aprovado)}</strong></p>

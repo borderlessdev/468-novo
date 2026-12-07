@@ -5,6 +5,10 @@ import { cn } from '@/lib/utils'
 
 export const Select = SelectPrimitive.Root
 export const SelectValue = SelectPrimitive.Value
+export const SelectGroup = SelectPrimitive.Group
+
+export const DEFAULT_SELECT_EMPTY_MESSAGE =
+  'Nenhuma opção disponível. Preencha ou cadastre algo antes.'
 
 export const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
@@ -14,6 +18,7 @@ export const SelectTrigger = React.forwardRef<
     ref={ref}
     className={cn(
       'flex h-10 w-full items-center justify-between rounded-lg border border-input bg-card px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+      '[&>span[data-placeholder]]:text-muted-foreground',
       className,
     )}
     {...props}
@@ -25,27 +30,6 @@ export const SelectTrigger = React.forwardRef<
   </SelectPrimitive.Trigger>
 ))
 SelectTrigger.displayName = SelectPrimitive.Trigger.displayName
-
-export const SelectContent = React.forwardRef<
-  React.ElementRef<typeof SelectPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
->(({ className, children, position = 'popper', ...props }, ref) => (
-  <SelectPrimitive.Portal>
-    <SelectPrimitive.Content
-      ref={ref}
-      className={cn(
-        'relative z-50 max-h-72 min-w-[8rem] overflow-hidden rounded-lg border bg-card text-card-foreground shadow-md',
-        position === 'popper' && 'data-[side=bottom]:translate-y-1',
-        className,
-      )}
-      position={position}
-      {...props}
-    >
-      <SelectPrimitive.Viewport className="p-1">{children}</SelectPrimitive.Viewport>
-    </SelectPrimitive.Content>
-  </SelectPrimitive.Portal>
-))
-SelectContent.displayName = SelectPrimitive.Content.displayName
 
 export const SelectItem = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Item>,
@@ -69,7 +53,71 @@ export const SelectItem = React.forwardRef<
 ))
 SelectItem.displayName = SelectPrimitive.Item.displayName
 
-export const SelectGroup = SelectPrimitive.Group
+/** True quando não há filhos renderizáveis (ex.: `.map` em lista vazia). */
+function isSelectContentEmpty(node: React.ReactNode): boolean {
+  return React.Children.toArray(node).length === 0
+}
+
+/** Mensagem não selecionável para dropdown sem opções. */
+export function SelectEmpty({
+  children = DEFAULT_SELECT_EMPTY_MESSAGE,
+  className,
+}: {
+  children?: React.ReactNode
+  className?: string
+}) {
+  return (
+    <div
+      role="status"
+      className={cn('px-3 py-6 text-center text-sm text-muted-foreground', className)}
+    >
+      {children}
+    </div>
+  )
+}
+
+export const SelectContent = React.forwardRef<
+  React.ElementRef<typeof SelectPrimitive.Content>,
+  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content> & {
+    /** Texto quando não há opções (lista vazia / .map sem itens). */
+    emptyMessage?: React.ReactNode
+  }
+>(
+  (
+    {
+      className,
+      children,
+      position = 'popper',
+      emptyMessage = DEFAULT_SELECT_EMPTY_MESSAGE,
+      ...props
+    },
+    ref,
+  ) => {
+    const content = isSelectContentEmpty(children) ? (
+      <SelectEmpty>{emptyMessage}</SelectEmpty>
+    ) : (
+      children
+    )
+
+    return (
+      <SelectPrimitive.Portal>
+        <SelectPrimitive.Content
+          ref={ref}
+          className={cn(
+            'relative z-50 max-h-72 min-w-[8rem] overflow-hidden rounded-lg border bg-card text-card-foreground shadow-md',
+            position === 'popper' && 'data-[side=bottom]:translate-y-1',
+            className,
+          )}
+          position={position}
+          {...props}
+        >
+          <SelectPrimitive.Viewport className="p-1">{content}</SelectPrimitive.Viewport>
+        </SelectPrimitive.Content>
+      </SelectPrimitive.Portal>
+    )
+  },
+)
+SelectContent.displayName = SelectPrimitive.Content.displayName
 
 export const SelectLabel = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Label>,
@@ -94,4 +142,3 @@ export const SelectSeparator = React.forwardRef<
   />
 ))
 SelectSeparator.displayName = SelectPrimitive.Separator.displayName
-

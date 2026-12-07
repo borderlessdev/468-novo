@@ -36,6 +36,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { AppSelect } from '@/components/shared/AppSelect'
 import {
   Select,
   SelectContent,
@@ -497,7 +498,7 @@ export function PlanningPage() {
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <div className="space-y-1">
               <Label className="text-xs">Visita em planejamento</Label>
-              <Select
+              <AppSelect
                 value={visitId || '_unset'}
                 onValueChange={(value) => {
                   if (value === '_unset') {
@@ -506,19 +507,15 @@ export function PlanningPage() {
                   }
                   setSearchParams({ visita: value })
                 }}
-              >
-                <SelectTrigger className="w-full sm:w-72">
-                  <SelectValue placeholder="Selecione uma visita" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="_unset">Selecione uma visita</SelectItem>
-                  {visits.map((visit) => (
-                    <SelectItem key={visit.id} value={visit.id}>
-                      {visit.title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder="Selecione uma visita"
+                emptyMessage="Nenhuma visita cadastrada ainda."
+                triggerClassName="w-full sm:w-72"
+                leadingOption={{ value: '_unset', label: 'Selecione uma visita' }}
+                options={visits.map((visit) => ({
+                  value: visit.id,
+                  label: visit.title,
+                }))}
+              />
             </div>
             {canWrite ? (
               <Button disabled={!visitId} onClick={openCreate}>

@@ -27,6 +27,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { AppSelect } from '@/components/shared/AppSelect'
 import {
   Select,
   SelectContent,
@@ -618,7 +619,7 @@ export function AgendaPage() {
       />
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
-        <Select
+        <AppSelect
           value={visitId || '_unset'}
           onValueChange={(value) => {
             if (value === '_unset') {
@@ -627,19 +628,16 @@ export function AgendaPage() {
             }
             setSearchParams({ visita: value })
           }}
-        >
-          <SelectTrigger className="w-full min-w-[12rem] sm:w-64" aria-label="Visita para visualizar a programação">
-            <SelectValue placeholder="Selecione uma visita" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="_unset">Selecione uma visita</SelectItem>
-            {visits.map((visit) => (
-              <SelectItem key={visit.id} value={visit.id}>
-                {visit.title}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          placeholder="Selecione uma visita"
+          emptyMessage="Nenhuma visita cadastrada ainda."
+          aria-label="Visita para visualizar a programação"
+          triggerClassName="w-full min-w-[12rem] sm:w-64"
+          leadingOption={{ value: '_unset', label: 'Selecione uma visita' }}
+          options={visits.map((visit) => ({
+            value: visit.id,
+            label: visit.title,
+          }))}
+        />
         <div className="flex shrink-0 rounded-lg border p-1">
           <Button
             type="button"

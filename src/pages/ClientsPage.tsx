@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Contact, MoreVertical, Pencil, Search, Trash2 } from 'lucide-react'
+import { Contact, Copy, MoreVertical, Pencil, Search, Trash2, UserPlus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { ConfirmDeleteDialog, useConfirmDelete } from '@/components/shared/ConfirmDeleteDialog'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -14,7 +14,16 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { AppSelect } from '@/components/shared/AppSelect'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { useAuth } from '@/contexts/AuthContext'
 import { useOrg } from '@/contexts/OrgContext'
 import { canManageOrgUsers } from '@/lib/access'
@@ -22,6 +31,7 @@ import { accountTypeLabel, resolveDisplayedAccountType } from '@/lib/accountType
 import { EditMemberDialog } from '@/features/users/EditMemberDialog'
 import {
   cancelInvite,
+  createInvite,
   listPendingInvitesByOrg,
   subscribePendingInvitesByOrg,
 } from '@/services/invites'
@@ -33,7 +43,8 @@ import {
   subscribeOrganizationMembers,
 } from '@/services/organizations'
 import { getUsersByIds, listUsers } from '@/services/users'
-import type { Invite, OrganizationMember, UserProfile } from '@/types'
+import { listVisits } from '@/services/visits'
+import type { Invite, OrganizationMember, UserProfile, Visit } from '@/types'
 
 function memberInitials(name: string): string {
   return name
@@ -67,7 +78,7 @@ function isClientMember(member: OrganizationMember, profile?: UserProfile) {
 }
 
 export function ClientsPage() {
-  const { user, isPlatformAdmin } = useAuth()
+  const { user, isPlatformAdmin, role } = useAuth()
   const { activeOrgId, activeOrg, isOrgAdmin } = useOrg()
   const canManage = canManageOrgUsers(isPlatformAdmin, isOrgAdmin)
 
@@ -75,6 +86,14 @@ export function ClientsPage() {
   const [pendingInvites, setPendingInvites] = useState<Invite[]>([])
   const [seatUsage, setSeatUsage] = useState({ members: 0, pending: 0 })
   const [users, setUsers] = useState<UserProfile[]>([])
+  const [visits, setVisits] = useState<Visit[]>([])
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [invitePhone, setInvitePhone] = useState('')
+  const [inviteDepartment, setInviteDepartment] = useState('')
+  const [inviteVisitId, setInviteVisitId] = useState('')
+  const [inviting, setInviting] = useState(false)
+  const [lastInvite, setLastInvite] = useState<{ id: string; link: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [editTarget, setEditTarget] = useState<OrganizationMember | null>(null)
   const [memberSearch, setMemberSearch] = useState('')
@@ -97,18 +116,20 @@ export function ClientsPage() {
   )
 
   const reload = useCallback(async () => {
-    if (!activeOrgId || !canManage) return
+    if (!activeOrgId || !canManage || !user) return
     setLoading(true)
     try {
-      const [memberList, invites, seats, pending] = await Promise.all([
+      const [memberList, invites, seats, pending, visitList] = await Promise.all([
         listOrganizationMembers(activeOrgId),
         listPendingInvitesByOrg(activeOrgId),
         countOrganizationSeats(activeOrgId),
         countPendingInvites(activeOrgId),
+        listVisits(activeOrgId, user.uid, isPlatformAdmin, role),
       ])
       setMembers(memberList)
       setPendingInvites(invites)
       setSeatUsage({ members: seats, pending })
+      setVisits(visitList)
       const memberProfiles = await getUsersByIds(memberList.map((member) => member.uid))
       if (isPlatformAdmin) {
         const allUsers = await listUsers(true)
@@ -126,7 +147,7 @@ export function ClientsPage() {
     } finally {
       setLoading(false)
     }
-  }, [activeOrgId, canManage, isPlatformAdmin])
+  }, [activeOrgId, canManage, isPlatformAdmin, role, user])
 
   useEffect(() => {
     void reload()
@@ -160,6 +181,68 @@ export function ClientsPage() {
     return <Navigate to="/" replace />
   }
 
+  const atCapacity = activeOrg
+    ? seatUsage.members + seatUsage.pending >= activeOrg.maxUsers
+    : false
+
+  const resetInviteForm = () => {
+    setInviteEmail('')
+    setInvitePhone('')
+    setInviteDepartment('')
+    setInviteVisitId('')
+  }
+
+  const openInviteModal = () => {
+    setLastInvite(null)
+    setInviteOpen(true)
+  }
+
+  const handleInvite = async () => {
+    if (!user || !activeOrgId || !inviteEmail.trim() || !invitePhone.trim() || !inviteVisitId) {
+      return
+    }
+    setInviting(true)
+    try {
+      const created = await createInvite({
+        email: inviteEmail,
+        phone: invitePhone,
+        role: 'client',
+        createdBy: user.uid,
+        orgId: activeOrgId,
+        visitId: inviteVisitId,
+        department: inviteDepartment.trim() || undefined,
+      })
+      setLastInvite({ id: created.id, link: created.link })
+
+      const channels: string[] = []
+      if (created.emailSent) channels.push('e-mail')
+      if (created.whatsappSent) channels.push('WhatsApp')
+      if (channels.length > 0) {
+        toast.success(`Convite enviado por ${channels.join(' e ')} para ${created.email}`)
+      } else {
+        toast.message('Convite criado', {
+          description: [
+            created.emailError ? `E-mail: ${created.emailError}` : null,
+            created.whatsappError
+              ? `WhatsApp: ${created.whatsappError}`
+              : created.whatsappStatus === 'skipped_no_provider'
+                ? 'WhatsApp Meta ainda não configurado. Use o link abaixo'
+                : null,
+          ]
+            .filter(Boolean)
+            .join(' · ') || 'Copie o link abaixo',
+        })
+      }
+      resetInviteForm()
+      await reload()
+    } catch (error) {
+      console.error(error)
+      toast.error(error instanceof Error ? error.message : 'Não foi possível convidar')
+    } finally {
+      setInviting(false)
+    }
+  }
+
   const filteredClients = useMemo(() => {
     const q = memberSearch.trim().toLowerCase()
     const list = q
@@ -187,7 +270,8 @@ export function ClientsPage() {
   const handleCancelInvite = async (inviteId: string) => {
     try {
       await cancelInvite(inviteId)
-      toast.success('Convite cancelado — vaga liberada')
+      toast.success('Convite cancelado. Vaga liberada')
+      if (lastInvite?.id === inviteId) setLastInvite(null)
       await reload()
     } catch (error) {
       console.error(error)
@@ -221,8 +305,138 @@ export function ClientsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Clientes"
-        description="Gerencie os clientes com acesso à empresa. Novos convites de cliente saem do evento/visita."
+        description="Gerencie os clientes com acesso à empresa. O convite vincula o cliente a um evento/visita."
+        actions={
+          <Button type="button" onClick={openInviteModal} disabled={atCapacity}>
+            <UserPlus className="size-4" />
+            Criar convite
+          </Button>
+        }
       />
+
+      <Dialog
+        open={inviteOpen}
+        onOpenChange={(open) => {
+          setInviteOpen(open)
+          if (!open && !inviting) {
+            resetInviteForm()
+          }
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Criar convite</DialogTitle>
+            <DialogDescription>
+              {activeOrg
+                ? `${seatUsage.members + seatUsage.pending}/${activeOrg.maxUsers} acessos em uso (${seatUsage.members} ativos, ${seatUsage.pending} pendentes). `
+                : null}
+              Enviamos e-mail e WhatsApp. O cliente precisa de um evento/visita para entrar.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void handleInvite()
+            }}
+          >
+            <div className="space-y-2">
+              <Label htmlFor="clients-invite-email">E-mail *</Label>
+              <Input
+                id="clients-invite-email"
+                type="email"
+                required
+                autoComplete="email"
+                autoFocus
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="cliente@empresa.com"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="clients-invite-phone">WhatsApp *</Label>
+              <Input
+                id="clients-invite-phone"
+                type="tel"
+                required
+                autoComplete="tel"
+                value={invitePhone}
+                onChange={(e) => setInvitePhone(e.target.value)}
+                placeholder="(11) 98765-4321"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="clients-invite-visit">Evento / visita *</Label>
+              <AppSelect
+                id="clients-invite-visit"
+                value={inviteVisitId || undefined}
+                onValueChange={setInviteVisitId}
+                placeholder="Selecione o evento"
+                emptyMessage="Cadastre um evento/visita antes de convidar o cliente."
+                contentClassName="max-h-80"
+                options={visits.map((visit) => ({
+                  value: visit.id,
+                  label: `${visit.title}${visit.pvNumber ? ` · PV ${visit.pvNumber}` : ''}`,
+                }))}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="clients-invite-department">Setor (opcional)</Label>
+              <Input
+                id="clients-invite-department"
+                value={inviteDepartment}
+                onChange={(e) => setInviteDepartment(e.target.value)}
+                placeholder="Comercial, Eventos..."
+              />
+            </div>
+            {atCapacity ? (
+              <p className="text-xs text-destructive">
+                Limite de acessos atingido. Peça ao Admin Master para aumentar o limite.
+              </p>
+            ) : null}
+            {lastInvite ? (
+              <div className="space-y-2 rounded-lg border bg-muted/40 p-3" role="status">
+                <Label htmlFor="clients-invite-link">Link do convite</Label>
+                <Input
+                  id="clients-invite-link"
+                  readOnly
+                  value={lastInvite.link}
+                  className="font-mono text-xs"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(lastInvite.link)
+                    toast.success('Link copiado')
+                  }}
+                >
+                  <Copy className="size-3.5" />
+                  Copiar link
+                </Button>
+              </div>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>
+                Fechar
+              </Button>
+              <Button
+                type="submit"
+                disabled={
+                  inviting ||
+                  !inviteEmail.trim() ||
+                  !invitePhone.trim() ||
+                  !inviteVisitId ||
+                  atCapacity
+                }
+              >
+                {inviting ? 'Enviando...' : 'Enviar convite'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Card>
         <CardHeader>
@@ -394,7 +608,9 @@ export function ClientsPage() {
             ? `"${removeMemberDialog.target.name}" (${removeMemberDialog.target.email}) perderá o acesso a esta empresa. A conta de login continua existindo.`
             : undefined
         }
+        itemName={removeMemberDialog.target?.name}
         confirmLabel="Excluir"
+        loading={removeMemberDialog.loading}
         onConfirm={() => void handleRemoveMember()}
       />
     </div>

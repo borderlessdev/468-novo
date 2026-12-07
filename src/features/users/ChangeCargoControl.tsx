@@ -8,10 +8,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { AppSelect } from '@/components/shared/AppSelect'
 import {
   Select,
   SelectContent,
-  SelectItem,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
@@ -125,22 +125,18 @@ export function ChangeCargoControl({
             </SelectContent>
           </Select>
           {cargo === 'analista' ? (
-            <Select
+            <AppSelect
               value={region || undefined}
               onValueChange={(value) => setRegion(value as CargoRegion)}
               disabled={saving}
-            >
-              <SelectTrigger aria-label={`Região de ${name}`}>
-                <SelectValue placeholder="Região" />
-              </SelectTrigger>
-              <SelectContent>
-                {CARGO_REGION_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              aria-label={`Região de ${name}`}
+              placeholder="Selecione a região"
+              emptyMessage="Nenhuma região disponível."
+              options={CARGO_REGION_OPTIONS.map((option) => ({
+                value: option.value,
+                label: option.label,
+              }))}
+            />
           ) : null}
           {dirty ? (
             <p className="text-xs text-muted-foreground">

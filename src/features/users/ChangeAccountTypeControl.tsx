@@ -8,13 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { AppSelect } from '@/components/shared/AppSelect'
 import {
   ACCOUNT_TYPE_OPTIONS,
   accountTypeLabel,
@@ -85,22 +79,18 @@ export function ChangeAccountTypeControl({
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
-          <Select
+          <AppSelect
             value={selected}
             onValueChange={(value) => setSelected(value as AccountType)}
             disabled={saving}
-          >
-            <SelectTrigger aria-label={`Tipo de ${name}`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {ACCOUNT_TYPE_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            aria-label={`Tipo de ${name}`}
+            placeholder="Selecione o tipo"
+            emptyMessage="Nenhum tipo de conta disponível."
+            options={ACCOUNT_TYPE_OPTIONS.map((option) => ({
+              value: option.value,
+              label: option.label,
+            }))}
+          />
           {selected !== currentType ? (
             <p className="text-xs text-muted-foreground">
               Novo tipo:{' '}

@@ -9,11 +9,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { AppSelect } from '@/components/shared/AppSelect'
 import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
-  SelectItem,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
@@ -181,22 +181,18 @@ export function EditMemberDialog({
           {canChangeType ? (
             <div className="space-y-2">
               <Label htmlFor={`edit-type-${member.uid}`}>Tipo de conta</Label>
-              <Select
+              <AppSelect
+                id={`edit-type-${member.uid}`}
                 value={accountType}
                 onValueChange={(value) => setAccountType(value as AccountType)}
                 disabled={saving}
-              >
-                <SelectTrigger id={`edit-type-${member.uid}`}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ACCOUNT_TYPE_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder="Selecione o tipo"
+                emptyMessage="Nenhum tipo de conta disponível."
+                options={ACCOUNT_TYPE_OPTIONS.map((option) => ({
+                  value: option.value,
+                  label: option.label,
+                }))}
+              />
               {typeDirty ? (
                 <p className="text-xs text-muted-foreground">
                   De {accountTypeLabel(currentType)} para {accountTypeLabel(accountType)}
@@ -229,22 +225,17 @@ export function EditMemberDialog({
                 </SelectContent>
               </Select>
               {cargo === 'analista' ? (
-                <Select
+                <AppSelect
                   value={region || undefined}
                   onValueChange={(value) => setRegion(value as CargoRegion)}
                   disabled={saving}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Região" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CARGO_REGION_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  placeholder="Selecione a região"
+                  emptyMessage="Nenhuma região disponível."
+                  options={CARGO_REGION_OPTIONS.map((option) => ({
+                    value: option.value,
+                    label: option.label,
+                  }))}
+                />
               ) : null}
               {cargoDirty ? (
                 <p className="text-xs text-muted-foreground">

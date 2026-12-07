@@ -23,10 +23,10 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { AppSelect } from '@/components/shared/AppSelect'
 import {
   Select,
   SelectContent,
-  SelectItem,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
@@ -446,21 +446,17 @@ export function UsersPage() {
               {inviteCargo === 'analista' ? (
                 <div className="space-y-2">
                   <Label htmlFor="users-invite-region">Região *</Label>
-                  <Select
+                  <AppSelect
+                    id="users-invite-region"
                     value={inviteCargoRegion || undefined}
                     onValueChange={(v) => setInviteCargoRegion(v as CargoRegion)}
-                  >
-                    <SelectTrigger id="users-invite-region">
-                      <SelectValue placeholder="MA/PA, MG ou RS" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {CARGO_REGION_OPTIONS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    placeholder="MA/PA, MG ou RS"
+                    emptyMessage="Nenhuma região disponível."
+                    options={CARGO_REGION_OPTIONS.map((option) => ({
+                      value: option.value,
+                      label: option.label,
+                    }))}
+                  />
                 </div>
               ) : null}
             </div>

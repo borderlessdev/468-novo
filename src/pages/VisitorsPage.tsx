@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { AppSelect } from '@/components/shared/AppSelect'
 import {
   Select,
   SelectContent,
@@ -352,19 +353,18 @@ export function VisitorsPage() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            <Select value={visitFilter} onValueChange={setVisitFilter}>
-              <SelectTrigger className="sm:w-64">
-                <SelectValue placeholder="Filtrar por visita" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todas as visitas</SelectItem>
-                {visits.map((visit) => (
-                  <SelectItem key={visit.id} value={visit.id}>
-                    {visit.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <AppSelect
+              value={visitFilter}
+              onValueChange={setVisitFilter}
+              placeholder="Filtrar por visita"
+              emptyMessage="Nenhuma visita cadastrada ainda."
+              triggerClassName="sm:w-64"
+              leadingOption={{ value: 'todos', label: 'Todas as visitas' }}
+              options={visits.map((visit) => ({
+                value: visit.id,
+                label: visit.title,
+              }))}
+            />
             {canWrite ? (
               <>
                 <input

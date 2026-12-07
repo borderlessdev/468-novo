@@ -44,6 +44,7 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
+import { AppSelect } from '@/components/shared/AppSelect'
 import {
   Select,
   SelectContent,
@@ -861,24 +862,23 @@ export function OrganizationDetailPage() {
                 onChange={(event) => setMaxUsers(event.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                Ex.: 10, 20 ou 3 — o Admin da empresa convida funcionários até este teto.
+                Ex.: 10, 20 ou 3. O Admin da empresa convida funcionários até este teto.
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label>Status</Label>
-              <Select
+              <Label htmlFor="org-folder-status">Status</Label>
+              <AppSelect
+                id="org-folder-status"
                 value={status}
                 disabled={!editingDados}
                 onValueChange={(value) => setStatus(value as OrganizationStatus)}
-              >
-                <SelectTrigger disabled={!editingDados}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="active">Ativa</SelectItem>
-                  <SelectItem value="suspended">Suspensa</SelectItem>
-                </SelectContent>
-              </Select>
+                placeholder="Selecione o status"
+                emptyMessage="Nenhum status disponível."
+                options={[
+                  { value: 'active', label: 'Ativa' },
+                  { value: 'suspended', label: 'Suspensa' },
+                ]}
+              />
             </div>
           </CardContent>
         </Card>
@@ -1390,37 +1390,30 @@ export function OrganizationDetailPage() {
             </div>
             <div className="space-y-1.5">
               <Label>Papel</Label>
-              <Select
+              <AppSelect
                 value={editAccountType}
                 onValueChange={(value) => setEditAccountType(value as AccountType)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ACCOUNT_TYPE_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder="Selecione o papel"
+                emptyMessage="Nenhum papel disponível."
+                options={ACCOUNT_TYPE_OPTIONS.map((option) => ({
+                  value: option.value,
+                  label: option.label,
+                }))}
+              />
             </div>
             {editAccountType !== 'admin_master' ? (
               <div className="space-y-1.5">
                 <Label>Pasta / empresa</Label>
-                <Select value={editOrgId} onValueChange={setEditOrgId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione a pasta" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {orgOptions.map((option) => (
-                      <SelectItem key={option.id} value={option.id}>
-                        {option.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <AppSelect
+                  value={editOrgId || undefined}
+                  onValueChange={setEditOrgId}
+                  placeholder="Selecione a pasta"
+                  emptyMessage="Nenhuma pasta/empresa disponível."
+                  options={orgOptions.map((option) => ({
+                    value: option.id,
+                    label: option.name,
+                  }))}
+                />
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
