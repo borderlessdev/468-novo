@@ -112,6 +112,7 @@ export const NAV_GROUPS = [
     label: 'Sistema',
     items: [
       { to: '/relatorios', label: 'Relatórios', icon: 'BarChart3' },
+      { to: '/configuracoes/playbooks', label: 'Playbooks', icon: 'BookOpen' },
       { to: '/assistente', label: 'Assistente', icon: 'CircleHelp' },
     ],
   },

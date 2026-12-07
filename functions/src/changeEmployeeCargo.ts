@@ -18,7 +18,10 @@ function asToken(token: unknown): Record<string, unknown> {
  * Master ou admin da mesma empresa. Não muda orgRole / tipo de conta.
  * Cargo do admin da empresa (org_admin): só o Master altera (nem o próprio admin).
  */
-export const changeEmployeeCargo = onCall(async (request) => {
+export const changeEmployeeCargo = onCall(
+  // cors + invoker public: o preflight do browser (localhost e produção) precisa chegar na função.
+  { cors: true, invoker: 'public' },
+  async (request) => {
   if (!request.auth?.uid) {
     throw new HttpsError('unauthenticated', 'Faça login.')
   }
@@ -93,4 +96,5 @@ export const changeEmployeeCargo = onCall(async (request) => {
   })
 
   return result
-})
+  },
+)

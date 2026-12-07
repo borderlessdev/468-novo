@@ -17,6 +17,8 @@ const ROLE_LABELS: Record<string, string> = {
 }
 
 export const sendInviteEmail = onCall<{ inviteId?: string; origin?: string }>(
+  // cors + invoker public: preflight do browser (localhost e produção) precisa chegar na função.
+  { cors: true, invoker: 'public' },
   async (request) => {
     if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'Faça login.')
     const inviteId = String(request.data?.inviteId ?? '').trim()

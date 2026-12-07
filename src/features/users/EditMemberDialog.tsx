@@ -20,7 +20,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { CargoSelectItems } from '@/features/users/CargoSelectItems'
 import {
-  ACCOUNT_TYPE_OPTIONS,
+  ASSIGNABLE_ACCOUNT_TYPE_OPTIONS,
   accountTypeLabel,
   resolveDisplayedAccountType,
   type AccountType,
@@ -188,7 +188,7 @@ export function EditMemberDialog({
                 disabled={saving}
                 placeholder="Selecione o tipo"
                 emptyMessage="Nenhum tipo de conta disponível."
-                options={ACCOUNT_TYPE_OPTIONS.map((option) => ({
+                options={ASSIGNABLE_ACCOUNT_TYPE_OPTIONS.map((option) => ({
                   value: option.value,
                   label: option.label,
                 }))}

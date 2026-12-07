@@ -16,6 +16,11 @@ export const ACCOUNT_TYPE_OPTIONS: { value: AccountType; label: string }[] = [
   { value: 'client', label: 'Cliente' },
 ]
 
+/** Tipos que podem ser atribuídos na UI. Admin Master é único e não entra neste seletor. */
+export const ASSIGNABLE_ACCOUNT_TYPE_OPTIONS = ACCOUNT_TYPE_OPTIONS.filter(
+  (option) => option.value !== 'admin_master',
+)
+
 export function accountTypeLabel(type: AccountType): string {
   return ACCOUNT_TYPE_OPTIONS.find((option) => option.value === type)?.label ?? type
 }

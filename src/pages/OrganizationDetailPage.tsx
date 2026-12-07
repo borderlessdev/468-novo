@@ -57,7 +57,7 @@ import { useOrg } from '@/contexts/OrgContext'
 import { canCreateOrganization } from '@/lib/access'
 import { MASTER_TRASH_PATH, toastMovedToTrash } from '@/lib/toast'
 import {
-  ACCOUNT_TYPE_OPTIONS,
+  ASSIGNABLE_ACCOUNT_TYPE_OPTIONS,
   accountTypeLabel,
   resolveDisplayedAccountType,
   type AccountType,
@@ -228,6 +228,8 @@ const MASTER_RESERVED_ORG_SLUGS = new Set([
   'clientes',
   'perfil',
   'lixeira',
+  'notificacoes',
+  'emails',
   'configuracoes',
 ])
 
@@ -1395,7 +1397,7 @@ export function OrganizationDetailPage() {
                 onValueChange={(value) => setEditAccountType(value as AccountType)}
                 placeholder="Selecione o papel"
                 emptyMessage="Nenhum papel disponível."
-                options={ACCOUNT_TYPE_OPTIONS.map((option) => ({
+                options={ASSIGNABLE_ACCOUNT_TYPE_OPTIONS.map((option) => ({
                   value: option.value,
                   label: option.label,
                 }))}

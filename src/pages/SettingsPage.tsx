@@ -3,32 +3,31 @@ import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import {
   Bell,
-  Mail,
   CalendarDays,
-  ClipboardList,
   ImagePlus,
   KeyRound,
+  Mail,
   Monitor,
   Moon,
   Sun,
   Trash2,
-  UserPlus,
 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { SafeLogo } from '@/components/SafeLogo'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import { useAuth } from '@/contexts/AuthContext'
 import { useOrg } from '@/contexts/OrgContext'
-import { canManageOrgUsers, canManageWhitelabel } from '@/lib/access'
+import { canManageWhitelabel } from '@/lib/access'
 import { useTheme, type Theme } from '@/contexts/ThemeContext'
-import {
-  mergeNotificationPreferences,
-  NOTIFICATION_PREFERENCE_ITEMS,
-  type NotificationPreferences,
-} from '@/lib/notificationPreferences'
 import { TRASH_RETENTION_DAYS } from '@/lib/trash'
 import { cn } from '@/lib/utils'
 import {
@@ -37,12 +36,10 @@ import {
   startGoogleOAuth,
   type CalendarStatuses,
 } from '@/services/calendar'
-import { listEmailLogs } from '@/services/emailLogs'
 import {
   removeOrganizationLogo,
   uploadOrganizationLogo,
 } from '@/services/orgLogo'
-import type { EmailLog } from '@/types'
 
 const THEME_OPTIONS: { value: Theme; label: string; icon: typeof Sun }[] = [
   { value: 'light', label: 'Claro', icon: Sun },
@@ -100,8 +97,6 @@ function ThemePreview({ variant }: { variant: Theme }) {
 export function SettingsPage() {
   const {
     profile,
-    updateNotificationPreferences,
-    updateEmailNotificationPreferences,
     resetPassword,
     isClient,
     isAdmin,
@@ -114,35 +109,14 @@ export function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const isMasterConsole = location.pathname.startsWith('/empresas')
   const isMaster = isPlatformAdmin || profile?.role === 'admin'
-  const [emailLogs, setEmailLogs] = useState<EmailLog[]>([])
   const [sendingReset, setSendingReset] = useState(false)
-  const [notificationPrefs, setNotificationPrefs] = useState<NotificationPreferences>(
-    () => mergeNotificationPreferences(profile?.notificationPreferences),
-  )
-  const [savingPrefs, setSavingPrefs] = useState(false)
-  const [emailNotificationPrefs, setEmailNotificationPrefs] = useState<NotificationPreferences>(
-    () => mergeNotificationPreferences(profile?.emailNotificationPreferences),
-  )
-  const [savingEmailPrefs, setSavingEmailPrefs] = useState(false)
   const [calendar, setCalendar] = useState<CalendarStatuses | null>(null)
   const [calendarLoading, setCalendarLoading] = useState(true)
   const [calendarBusy, setCalendarBusy] = useState(false)
   const [logoBusy, setLogoBusy] = useState(false)
+  const [logoModalOpen, setLogoModalOpen] = useState(false)
 
   // profile editing moved to Profile page
-
-  useEffect(() => {
-    setNotificationPrefs(mergeNotificationPreferences(profile?.notificationPreferences))
-  }, [profile?.notificationPreferences])
-
-  useEffect(() => {
-    setEmailNotificationPrefs(mergeNotificationPreferences(profile?.emailNotificationPreferences))
-  }, [profile?.emailNotificationPreferences])
-
-  useEffect(() => {
-    if (!user) return
-    void listEmailLogs(user.uid, isAdmin).then(setEmailLogs).catch(console.error)
-  }, [user, isAdmin])
 
   // As credenciais GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET moram em functions/.env
   // (ou no Secret Manager). Sem elas as callables respondem erro tratado e o card
@@ -238,25 +212,6 @@ export function SettingsPage() {
 
   // profile update handled on /perfil
 
-  const handleNotificationToggle = async (
-    key: keyof NotificationPreferences,
-    checked: boolean,
-  ) => {
-    const next = { ...notificationPrefs, [key]: checked }
-    setNotificationPrefs(next)
-    setSavingPrefs(true)
-    try {
-      await updateNotificationPreferences(next)
-      toast.success('Preferências de notificação atualizadas')
-    } catch (error) {
-      console.error(error)
-      setNotificationPrefs(notificationPrefs)
-      toast.error('Não foi possível salvar as preferências')
-    } finally {
-      setSavingPrefs(false)
-    }
-  }
-
   const handleResetPassword = async () => {
     if (!profile?.email) return
     setSendingReset(true)
@@ -270,25 +225,6 @@ export function SettingsPage() {
     }
   }
 
-  const handleEmailNotificationToggle = async (
-    key: keyof NotificationPreferences,
-    checked: boolean,
-  ) => {
-    const next = { ...emailNotificationPrefs, [key]: checked }
-    setEmailNotificationPrefs(next)
-    setSavingEmailPrefs(true)
-    try {
-      await updateEmailNotificationPreferences(next)
-      toast.success('Preferências de e-mail atualizadas')
-    } catch (error) {
-      console.error(error)
-      setEmailNotificationPrefs(emailNotificationPrefs)
-      toast.error('Não foi possível salvar as preferências de e-mail')
-    } finally {
-      setSavingEmailPrefs(false)
-    }
-  }
-
   // Master fora de pasta: configurações no console Master, não no AppShell.
   if (isMaster && location.pathname === '/configuracoes' && !activeOrgId) {
     return <Navigate to="/empresas/configuracoes" replace />
@@ -298,7 +234,7 @@ export function SettingsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Configurações"
-        description="Gerencie seu perfil, aparência, notificações e segurança."
+        description="Gerencie seu perfil, aparência e segurança."
       />
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
@@ -367,32 +303,6 @@ export function SettingsPage() {
           </CardContent>
         </Card>
 
-        {!isClient && !isMasterConsole ? (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <ClipboardList className="h-5 w-5" />
-                Playbooks
-              </CardTitle>
-              <CardDescription>
-                Modelos operacionais por tipo de visita, com tarefas, atividades e documentos.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                Crie checklists de preparação e encerramento reutilizáveis. A aplicação na visita
-                será feita a partir destes modelos.
-              </p>
-              <Button asChild variant="outline">
-                <Link to="/configuracoes/playbooks">
-                  <ClipboardList className="h-4 w-4" />
-                  Gerenciar playbooks
-                </Link>
-              </Button>
-            </CardContent>
-          </Card>
-        ) : null}
-
         {!isClient ? (
           <Card>
             <CardHeader>
@@ -422,247 +332,205 @@ export function SettingsPage() {
             </CardContent>
           </Card>
         ) : null}
-      </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Bell className="h-5 w-5" />
-            Notificações
-          </CardTitle>
-          <CardDescription>
-            Escolha quais alertas deseja receber no sino do cabeçalho.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="divide-y">
-            {NOTIFICATION_PREFERENCE_ITEMS.map((item) => (
-              <div
-                key={item.key}
-                className="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0"
-              >
-                <div className="space-y-0.5">
-                  <Label htmlFor={`notif-${item.key}`} className="text-sm font-medium">
-                    {item.label}
-                  </Label>
-                  <p className="text-sm text-muted-foreground">{item.description}</p>
-                </div>
-                <Switch
-                  id={`notif-${item.key}`}
-                  checked={notificationPrefs[item.key]}
-                  disabled={savingPrefs}
-                  onCheckedChange={(checked) =>
-                    void handleNotificationToggle(item.key, checked)
-                  }
-                />
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Mail className="h-5 w-5" />
-            Notificações por e-mail
-          </CardTitle>
-          <CardDescription>
-            Escolha quais alertas operacionais deseja receber por e-mail. Estas opções são independentes do sino.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="divide-y">
-            {NOTIFICATION_PREFERENCE_ITEMS.map((item) => (
-              <div key={item.key} className="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0">
-                <div className="space-y-0.5">
-                  <Label htmlFor={`email-notif-${item.key}`} className="text-sm font-medium">
-                    {item.label}
-                  </Label>
-                  <p className="text-sm text-muted-foreground">{item.description}</p>
-                </div>
-                <Switch
-                  id={`email-notif-${item.key}`}
-                  checked={emailNotificationPrefs[item.key]}
-                  disabled={savingEmailPrefs}
-                  onCheckedChange={(checked) => void handleEmailNotificationToggle(item.key, checked)}
-                />
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CalendarDays className="h-5 w-5" />
-            Calendários externos
-          </CardTitle>
-          <CardDescription>
-            Envie as atividades da programação para a sua agenda pessoal.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {isClient ? (
-            <p className="text-sm text-muted-foreground">
-              A conexão com calendários externos é feita pela equipe organizadora.
-            </p>
-          ) : (
-            <>
-              <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="space-y-1">
-                  <p className="text-sm font-medium">Google Calendar</p>
-                  {calendarLoading ? (
-                    <p className="text-sm text-muted-foreground">Verificando conexão...</p>
-                  ) : calendar?.google.connected ? (
-                    <p className="text-sm text-muted-foreground">
-                      Conectado
-                      {calendar.google.email ? ` como ${calendar.google.email}` : ''}
-                    </p>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">Nenhuma conta conectada.</p>
-                  )}
-                  {calendar?.google.needsReauth ? (
-                    <p className="text-sm font-medium text-amber-600">
-                      A autorização expirou. Reconecte o Google Calendar.
-                    </p>
-                  ) : null}
-                </div>
-                {calendar?.google.connected ? (
-                  <Button
-                    variant="outline"
-                    disabled={calendarBusy || calendarLoading}
-                    onClick={() => void handleDisconnectGoogle()}
-                  >
-                    {calendarBusy ? 'Aguarde...' : 'Desconectar'}
-                  </Button>
-                ) : (
-                  <Button
-                    disabled={calendarBusy || calendarLoading}
-                    onClick={() => void handleConnectGoogle()}
-                  >
-                    {calendarBusy ? 'Abrindo consentimento...' : 'Conectar'}
-                  </Button>
-                )}
-              </div>
-
-              {!calendarLoading && calendar && !calendar.credentialsConfigured ? (
-                <p className="text-xs text-muted-foreground">
-                  Defina GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET nas Functions para habilitar a
-                  conexão.
-                </p>
-              ) : null}
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      {canManageWhitelabel(isAdmin, isOrgAdmin) && activeOrgId ? (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <ImagePlus className="h-5 w-5" />
-              Whitelabel da empresa
-            </CardTitle>
-              <CardDescription>
-                Logo exibida no CRM (header e menu) e no portal do visitante.
-                Funcionários e equipe herdam automaticamente a marca definida aqui.
-                Sem logo, usa a identidade Vale padrão.
-                {activeOrg?.name ? ` Pasta atual: ${activeOrg.name}.` : ''}
-              </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            <div className="flex h-36 w-64 items-center justify-center rounded-xl border border-dashed bg-muted/30 p-4 sm:h-40 sm:w-72">
-              {activeOrg?.logoUrl ? (
-                <SafeLogo
-                  src={activeOrg.logoUrl}
-                  alt=""
-                  className="max-h-full max-w-full object-contain"
-                />
-              ) : (
-                <p className="text-center text-xs text-muted-foreground">Sem logo</p>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={logoBusy} asChild>
-                <label className="cursor-pointer">
-                  <ImagePlus className="h-4 w-4" />
-                  {logoBusy ? 'Enviando...' : 'Enviar logo'}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    className="hidden"
-                    disabled={logoBusy}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0] ?? null
-                      event.target.value = ''
-                      void handleLogoUpload(file)
-                    }}
-                  />
-                </label>
-              </Button>
-              {activeOrg?.logoUrl ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="text-destructive hover:text-destructive"
-                  disabled={logoBusy}
-                  onClick={() => void handleLogoRemove()}
-                >
-                  <Trash2 className="h-4 w-4" />
-                  Remover
-                </Button>
-              ) : null}
-            </div>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {canManageOrgUsers(isAdmin, isOrgAdmin) && activeOrgId ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <UserPlus className="h-5 w-5" />
-              Funcionários da empresa
+              <Bell className="h-5 w-5" />
+              Notificações
             </CardTitle>
             <CardDescription>
-              Convites de funcionários e permissões de módulos ficam no menu{' '}
-              <strong>Funcionários</strong> da barra lateral.
+              Histórico do sino e preferências de alertas no app e por e-mail.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <Button asChild>
-              <Link to="/funcionarios">Abrir Funcionários</Link>
+              <Link to="/configuracoes/notificacoes">
+                <Bell className="h-4 w-4" />
+                Abrir notificações
+              </Link>
             </Button>
           </CardContent>
         </Card>
-      ) : null}
 
-      {!isClient ? (
+        {canManageWhitelabel(isAdmin, isOrgAdmin) && activeOrgId ? (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ImagePlus className="h-5 w-5" />
+                Whitelabel
+              </CardTitle>
+              <CardDescription>Logo da pasta no CRM e no portal.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <button
+                type="button"
+                onClick={() => setLogoModalOpen(true)}
+                className="flex h-20 w-32 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-dashed bg-muted/30 p-2 transition-colors hover:border-primary/40 hover:bg-muted/50"
+                aria-label="Abrir logo da pasta"
+                title="Abrir logo"
+              >
+                {activeOrg?.logoUrl ? (
+                  <SafeLogo
+                    src={activeOrg.logoUrl}
+                    alt=""
+                    className="max-h-full max-w-full object-contain"
+                  />
+                ) : (
+                  <p className="text-center text-[11px] text-muted-foreground">Sem logo</p>
+                )}
+              </button>
+            </CardContent>
+          </Card>
+        ) : null}
+
         <Card>
           <CardHeader>
-            <CardTitle>Log de e-mails</CardTitle>
-            <CardDescription>Envios recentes (resumo e convites).</CardDescription>
+            <CardTitle className="flex items-center gap-2">
+              <CalendarDays className="h-5 w-5" />
+              Calendários externos
+            </CardTitle>
+            <CardDescription>
+              Envie as atividades da programação para a sua agenda pessoal.
+            </CardDescription>
           </CardHeader>
-          <CardContent>
-            {emailLogs.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nenhum envio registrado.</p>
+          <CardContent className="space-y-3">
+            {isClient ? (
+              <p className="text-sm text-muted-foreground">
+                A conexão com calendários externos é feita pela equipe organizadora.
+              </p>
             ) : (
-              <ul className="space-y-2 text-sm">
-                {emailLogs.slice(0, 20).map((log) => (
-                  <li key={log.id} className="rounded-lg border px-3 py-2">
-                    <p className="font-medium">{log.subject}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {log.to.join(', ')} · {log.kind} · {log.status}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium">Google Calendar</p>
+                    {calendarLoading ? (
+                      <p className="text-sm text-muted-foreground">Verificando conexão...</p>
+                    ) : calendar?.google.connected ? (
+                      <p className="text-sm text-muted-foreground">
+                        Conectado
+                        {calendar.google.email ? ` como ${calendar.google.email}` : ''}
+                      </p>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Nenhuma conta conectada.</p>
+                    )}
+                    {calendar?.google.needsReauth ? (
+                      <p className="text-sm font-medium text-amber-600">
+                        A autorização expirou. Reconecte o Google Calendar.
+                      </p>
+                    ) : null}
+                  </div>
+                  {calendar?.google.connected ? (
+                    <Button
+                      variant="outline"
+                      disabled={calendarBusy || calendarLoading}
+                      onClick={() => void handleDisconnectGoogle()}
+                    >
+                      {calendarBusy ? 'Aguarde...' : 'Desconectar'}
+                    </Button>
+                  ) : (
+                    <Button
+                      disabled={calendarBusy || calendarLoading}
+                      onClick={() => void handleConnectGoogle()}
+                    >
+                      {calendarBusy ? 'Abrindo consentimento...' : 'Conectar'}
+                    </Button>
+                  )}
+                </div>
+
+                {!calendarLoading && calendar && !calendar.credentialsConfigured ? (
+                  <p className="text-xs text-muted-foreground">
+                    Defina GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET nas Functions para habilitar a
+                    conexão.
+                  </p>
+                ) : null}
+              </>
             )}
           </CardContent>
         </Card>
-      ) : null}
+
+        {!isClient ? (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Mail className="h-5 w-5" />
+                Log de e-mails
+              </CardTitle>
+              <CardDescription>Envios recentes (resumo, convites e alertas).</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button asChild>
+                <Link to="/configuracoes/emails">
+                  <Mail className="h-4 w-4" />
+                  Abrir log de e-mails
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+        ) : null}
+      </div>
+
+      <Dialog open={logoModalOpen} onOpenChange={setLogoModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Whitelabel</DialogTitle>
+            <DialogDescription>Logo da pasta no CRM e no portal.</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col items-center gap-4">
+            <div className="flex h-48 w-full items-center justify-center overflow-hidden rounded-xl border border-dashed bg-muted/30 p-4">
+              {activeOrg?.logoUrl ? (
+                <SafeLogo
+                  src={activeOrg.logoUrl}
+                  alt={activeOrg.name ? `Logo ${activeOrg.name}` : 'Logo da pasta'}
+                  className="max-h-full max-w-full object-contain"
+                />
+              ) : (
+                <p className="text-center text-sm text-muted-foreground">Sem logo</p>
+              )}
+            </div>
+            <div className="flex w-full flex-wrap items-center justify-center gap-2">
+              <Button type="button" variant="outline" disabled={logoBusy} asChild={!logoBusy}>
+                {logoBusy ? (
+                  <>
+                    <ImagePlus className="h-4 w-4" />
+                    Enviando…
+                  </>
+                ) : (
+                  <label className="cursor-pointer">
+                    <ImagePlus className="h-4 w-4" />
+                    Enviar logo
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      className="hidden"
+                      disabled={logoBusy}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] ?? null
+                        event.target.value = ''
+                        void handleLogoUpload(file)
+                      }}
+                    />
+                  </label>
+                )}
+              </Button>
+              {activeOrg?.logoUrl ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="text-destructive hover:text-destructive"
+                  disabled={logoBusy}
+                  onClick={() => void handleLogoRemove()}
+                  aria-label="Remover logo"
+                  title="Remover logo"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -121,14 +121,22 @@ export function decideAccountTypeChange(input: ChangeDecisionInput): ChangeDecis
       claims: 'keep',
     }
   }
-  if (input.targetIsMaster && input.nextType !== 'admin_master' && input.otherMasterCount < 1) {
+  if (input.nextType === 'admin_master') {
+    return {
+      ok: false,
+      code: 'failed-precondition',
+      message:
+        'Não é possível atribuir Administrador master por este fluxo. Só existe um master no sistema.',
+    }
+  }
+  if (input.targetIsMaster && input.otherMasterCount < 1) {
     return {
       ok: false,
       code: 'failed-precondition',
       message: 'O sistema precisa manter pelo menos um administrador master.',
     }
   }
-  if (input.nextType !== 'admin_master' && !input.hasOrganizationLink) {
+  if (!input.hasOrganizationLink) {
     return {
       ok: false,
       code: 'failed-precondition',
@@ -137,14 +145,12 @@ export function decideAccountTypeChange(input: ChangeDecisionInput): ChangeDecis
     }
   }
 
-  const leavingMaster = input.targetIsMaster && input.nextType !== 'admin_master'
-  const becomingMaster = input.nextType === 'admin_master'
   return {
     ok: true,
     unchanged: false,
     profileRole: profileRoleForAccountType(input.nextType),
     orgRole: orgRoleForAccountType(input.nextType),
     modulePermissions: modulePermissionsForAccountType(input.nextType),
-    claims: becomingMaster ? 'grant' : leavingMaster ? 'revoke' : 'keep',
+    claims: input.targetIsMaster ? 'revoke' : 'keep',
   }
 }

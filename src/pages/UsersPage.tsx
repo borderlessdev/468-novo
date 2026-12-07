@@ -201,6 +201,12 @@ export function UsersPage() {
     ? seatUsage.members + seatUsage.pending >= activeOrg.maxUsers
     : false
 
+  const resetInviteForm = () => {
+    setInviteEmail('')
+    setInviteCargo('')
+    setInviteCargoRegion('')
+  }
+
   const handleInvite = async () => {
     if (!user || !activeOrgId || !inviteEmail.trim()) return
     const cargoResult = normalizeCargoInput(inviteCargo, inviteCargoRegion)
@@ -219,15 +225,15 @@ export function UsersPage() {
         cargoRegion: cargoResult.cargoRegion ?? undefined,
       })
       setLastInvite({ id: created.id, link: created.link })
+      resetInviteForm()
       toast.success(
         created.emailSent
-          ? `Convite enviado para ${created.email}`
-          : 'Convite criado, mas o e-mail não foi enviado — copie o link abaixo',
+          ? `Convite enviado por e-mail para ${created.email}`
+          : created.emailError
+            ? `Convite criado. E-mail: ${created.emailError}. Copie o link abaixo.`
+            : 'Convite criado, mas o e-mail não foi enviado — copie o link abaixo',
       )
-      setInviteEmail('')
-      setInviteCargo('')
-      setInviteCargoRegion('')
-      await reload()
+      void reload()
     } catch (error) {
       console.error(error)
       toast.error(error instanceof Error ? error.message : 'Não foi possível convidar')
@@ -361,6 +367,7 @@ export function UsersPage() {
 
   const openInviteModal = () => {
     setLastInvite(null)
+    resetInviteForm()
     setInviteOpen(true)
   }
 
@@ -386,9 +393,8 @@ export function UsersPage() {
         onOpenChange={(open) => {
           setInviteOpen(open)
           if (!open && !inviting) {
-            setInviteEmail('')
-            setInviteCargo('')
-            setInviteCargoRegion('')
+            setLastInvite(null)
+            resetInviteForm()
           }
         }}
       >
@@ -396,76 +402,15 @@ export function UsersPage() {
           <DialogHeader>
             <DialogTitle>Criar convite</DialogTitle>
             <DialogDescription>
-              {activeOrg
-                ? `${seatUsage.members + seatUsage.pending}/${activeOrg.maxUsers} acessos em uso (${seatUsage.members} ativos, ${seatUsage.pending} pendentes). `
-                : null}
-              Isto cria um usuário da empresa, não um visitante do CRM.
+              {lastInvite
+                ? 'Convite pronto. Enviamos o e-mail quando possível — copie o link se precisar reenviar.'
+                : activeOrg
+                  ? `${seatUsage.members + seatUsage.pending}/${activeOrg.maxUsers} acessos em uso (${seatUsage.members} ativos, ${seatUsage.pending} pendentes). Isto cria um usuário da empresa, não um visitante do CRM.`
+                  : 'Isto cria um usuário da empresa, não um visitante do CRM.'}
             </DialogDescription>
           </DialogHeader>
-          <form
-            className="grid gap-4"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void handleInvite()
-            }}
-          >
-            <div className="space-y-2">
-              <Label htmlFor="users-invite-email">E-mail *</Label>
-              <Input
-                id="users-invite-email"
-                type="email"
-                required
-                autoComplete="email"
-                autoFocus
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="funcionario@empresa.com"
-              />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="users-invite-cargo">Cargo *</Label>
-                <Select
-                  value={inviteCargo || undefined}
-                  onValueChange={(v) => {
-                    setInviteCargo(v as EmployeeCargo)
-                    if (v !== 'analista') setInviteCargoRegion('')
-                  }}
-                >
-                  <SelectTrigger id="users-invite-cargo">
-                    <SelectValue placeholder="Selecione o cargo" />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-80">
-                    <CargoSelectItems />
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  Perfil fixo: funcionário. Clientes entram pelo convite na visita.
-                </p>
-              </div>
-              {inviteCargo === 'analista' ? (
-                <div className="space-y-2">
-                  <Label htmlFor="users-invite-region">Região *</Label>
-                  <AppSelect
-                    id="users-invite-region"
-                    value={inviteCargoRegion || undefined}
-                    onValueChange={(v) => setInviteCargoRegion(v as CargoRegion)}
-                    placeholder="MA/PA, MG ou RS"
-                    emptyMessage="Nenhuma região disponível."
-                    options={CARGO_REGION_OPTIONS.map((option) => ({
-                      value: option.value,
-                      label: option.label,
-                    }))}
-                  />
-                </div>
-              ) : null}
-            </div>
-            {atCapacity ? (
-              <p className="text-xs text-destructive">
-                Limite de acessos atingido. Peça ao Admin Master para aumentar o limite.
-              </p>
-            ) : null}
-            {lastInvite ? (
+          {lastInvite ? (
+            <div className="grid gap-4">
               <div className="space-y-2 rounded-lg border bg-muted/40 p-3" role="status">
                 <Label htmlFor="users-invite-link">Link do convite</Label>
                 <Input
@@ -487,25 +432,105 @@ export function UsersPage() {
                   Copiar link
                 </Button>
               </div>
-            ) : null}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>
-                Fechar
-              </Button>
-              <Button
-                type="submit"
-                disabled={
-                  inviting ||
-                  !inviteEmail.trim() ||
-                  !inviteCargo ||
-                  (inviteCargo === 'analista' && !inviteCargoRegion) ||
-                  atCapacity
-                }
-              >
-                {inviting ? 'Enviando...' : 'Enviar convite'}
-              </Button>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setLastInvite(null)
+                    resetInviteForm()
+                  }}
+                >
+                  Novo convite
+                </Button>
+                <Button type="button" onClick={() => setInviteOpen(false)}>
+                  Fechar
+                </Button>
+              </div>
             </div>
-          </form>
+          ) : (
+            <form
+              className="grid gap-4"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void handleInvite()
+              }}
+            >
+              <div className="space-y-2">
+                <Label htmlFor="users-invite-email">E-mail *</Label>
+                <Input
+                  id="users-invite-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  autoFocus
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="funcionario@empresa.com"
+                />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="users-invite-cargo">Cargo *</Label>
+                  <Select
+                    value={inviteCargo || undefined}
+                    onValueChange={(v) => {
+                      setInviteCargo(v as EmployeeCargo)
+                      if (v !== 'analista') setInviteCargoRegion('')
+                    }}
+                  >
+                    <SelectTrigger id="users-invite-cargo">
+                      <SelectValue placeholder="Selecione o cargo" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-80">
+                      <CargoSelectItems />
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Perfil fixo: funcionário. Clientes entram pelo convite na visita.
+                  </p>
+                </div>
+                {inviteCargo === 'analista' ? (
+                  <div className="space-y-2">
+                    <Label htmlFor="users-invite-region">Região *</Label>
+                    <AppSelect
+                      id="users-invite-region"
+                      value={inviteCargoRegion || undefined}
+                      onValueChange={(v) => setInviteCargoRegion(v as CargoRegion)}
+                      placeholder="MA/PA, MG ou RS"
+                      emptyMessage="Nenhuma região disponível."
+                      options={CARGO_REGION_OPTIONS.map((option) => ({
+                        value: option.value,
+                        label: option.label,
+                      }))}
+                    />
+                  </div>
+                ) : null}
+              </div>
+              {atCapacity ? (
+                <p className="text-xs text-destructive">
+                  Limite de acessos atingido. Peça ao Admin Master para aumentar o limite.
+                </p>
+              ) : null}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>
+                  Fechar
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={
+                    inviting ||
+                    !inviteEmail.trim() ||
+                    !inviteCargo ||
+                    (inviteCargo === 'analista' && !inviteCargoRegion) ||
+                    atCapacity
+                  }
+                >
+                  {inviting ? 'Enviando...' : 'Enviar convite'}
+                </Button>
+              </div>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
 

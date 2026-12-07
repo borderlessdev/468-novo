@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import {
   BarChart3,
+  BookOpen,
   Building2,
   Calendar,
   CircleHelp,
@@ -29,6 +30,7 @@ import type { ModulePermissions, UserRole } from '@/types'
 const icons = {
   LayoutDashboard,
   ClipboardList,
+  BookOpen,
   MapPin,
   Calendar,
   Users,
@@ -342,6 +344,7 @@ export function AppSidebar({
             <div className="space-y-1">
               <NavLink
                 to="/configuracoes"
+                end
                 onClick={(event) => {
                   event.stopPropagation()
                   if (collapsed) onExpand()

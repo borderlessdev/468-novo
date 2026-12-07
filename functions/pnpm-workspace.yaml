@@ -1,0 +1,4 @@
+# Cloud Build / Functions Gen2: permite postinstall dos pacotes que o pnpm 10 bloqueia por padrão.
+allowBuilds:
+  '@firebase/util': true
+  protobufjs: true

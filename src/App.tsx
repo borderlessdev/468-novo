@@ -25,6 +25,8 @@ import { BudgetPage } from '@/pages/BudgetPage'
 import { FinancePage } from '@/pages/FinancePage'
 import { RevenuePage } from '@/pages/RevenuePage'
 import { ReportsPage } from '@/pages/ReportsPage'
+import { EmailLogsPage } from '@/pages/EmailLogsPage'
+import { NotificationsPage } from '@/pages/NotificationsPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { PlaybooksPage } from '@/pages/PlaybooksPage'
 import ProfilePage from '@/pages/ProfilePage'
@@ -101,6 +103,8 @@ export default function App() {
               <Route path="/relatorios" element={<ReportsPage />} />
               <Route path="/configuracoes" element={<SettingsPage />} />
               <Route path="/configuracoes/playbooks" element={<PlaybooksPage />} />
+              <Route path="/configuracoes/notificacoes" element={<NotificationsPage />} />
+              <Route path="/configuracoes/emails" element={<EmailLogsPage />} />
               <Route path="/perfil" element={<ProfilePage />} />
               <Route path="/configuracoes/lixeira" element={<TrashPage />} />
               <Route path="/assistente" element={<HelpPage />} />

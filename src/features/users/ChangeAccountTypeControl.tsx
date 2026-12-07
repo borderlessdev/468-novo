@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { AppSelect } from '@/components/shared/AppSelect'
 import {
-  ACCOUNT_TYPE_OPTIONS,
+  ASSIGNABLE_ACCOUNT_TYPE_OPTIONS,
   accountTypeLabel,
   type AccountType,
 } from '@/lib/accountType'
@@ -86,7 +86,7 @@ export function ChangeAccountTypeControl({
             aria-label={`Tipo de ${name}`}
             placeholder="Selecione o tipo"
             emptyMessage="Nenhum tipo de conta disponível."
-            options={ACCOUNT_TYPE_OPTIONS.map((option) => ({
+            options={ASSIGNABLE_ACCOUNT_TYPE_OPTIONS.map((option) => ({
               value: option.value,
               label: option.label,
             }))}

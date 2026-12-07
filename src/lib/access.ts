@@ -273,6 +273,15 @@ export function isNavAllowed(
   if (path === '/empresas' || path.startsWith('/empresas/')) {
     return isAdmin || role === 'admin'
   }
+  if (path === '/configuracoes/notificacoes' || path.startsWith('/configuracoes/notificacoes/')) {
+    return true
+  }
+  if (path === '/configuracoes/emails' || path.startsWith('/configuracoes/emails/')) {
+    return role !== 'client'
+  }
+  if (path === '/configuracoes/playbooks' || path.startsWith('/configuracoes/playbooks/')) {
+    return role !== 'client'
+  }
   if (
     path === '/funcionarios' ||
     path.startsWith('/funcionarios/') ||

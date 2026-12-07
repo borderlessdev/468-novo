@@ -233,12 +233,37 @@ export function VisitsPage() {
 
       <Card className="mx-auto w-full max-w-5xl">
         <CardHeader className="pb-3">
-          <CardTitle className="flex items-center justify-center gap-2 text-base font-semibold">
-            <Filter className="h-4 w-4" />
-            Filtros
-          </CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <CardTitle className="flex items-center gap-2 text-base font-semibold">
+              <Filter className="h-4 w-4" />
+              Filtros
+            </CardTitle>
+            <div
+              className="flex h-10 shrink-0 items-center gap-1 rounded-lg border border-border/70 bg-muted/25 p-1"
+              aria-label="Modo de visualização"
+            >
+              {([
+                { value: 'table', label: 'Tabela', icon: List },
+                { value: 'cards', label: 'Cards', icon: LayoutGrid },
+                { value: 'status', label: 'Por status', icon: Columns3 },
+              ] as const).map(({ value, label, icon: Icon }) => (
+                <Button
+                  key={value}
+                  type="button"
+                  variant={viewMode === value ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="h-8 gap-2"
+                  onClick={() => changeViewMode(value)}
+                  aria-pressed={viewMode === value}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span className="hidden sm:inline">{label}</span>
+                </Button>
+              ))}
+            </div>
+          </div>
         </CardHeader>
-        <CardContent className="flex flex-col items-center gap-4 pt-0 lg:flex-row lg:flex-wrap lg:items-end lg:justify-center lg:gap-3">
+        <CardContent className="pt-0">
           <div
             className={cn(
               'grid w-full gap-3 sm:grid-cols-2',
@@ -331,29 +356,6 @@ export function VisitsPage() {
                 </Button>
               </div>
             ) : null}
-          </div>
-          <div
-            className="flex h-10 shrink-0 items-center gap-1 rounded-lg border border-border/70 bg-muted/25 p-1"
-            aria-label="Modo de visualização"
-          >
-            {([
-              { value: 'table', label: 'Tabela', icon: List },
-              { value: 'cards', label: 'Cards', icon: LayoutGrid },
-              { value: 'status', label: 'Por status', icon: Columns3 },
-            ] as const).map(({ value, label, icon: Icon }) => (
-              <Button
-                key={value}
-                type="button"
-                variant={viewMode === value ? 'secondary' : 'ghost'}
-                size="sm"
-                className="h-8 flex-1 gap-2 lg:flex-none"
-                onClick={() => changeViewMode(value)}
-                aria-pressed={viewMode === value}
-              >
-                <Icon className="h-4 w-4" />
-                <span className="hidden sm:inline">{label}</span>
-              </Button>
-            ))}
           </div>
         </CardContent>
       </Card>

@@ -344,15 +344,6 @@ export function VisitorsPage() {
         description="Base de dados de todos os visitantes"
         actions={
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                className="pl-9 sm:w-64"
-                placeholder="Buscar por nome ou documento"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
             <AppSelect
               value={visitFilter}
               onValueChange={setVisitFilter}
@@ -396,11 +387,26 @@ export function VisitorsPage() {
         }
       />
 
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          {filtered.length} {filtered.length === 1 ? 'visitante' : 'visitantes'}
-        </p>
-        <div className="flex items-center gap-1 rounded-lg border bg-muted/30 p-1" aria-label="Modo de visualização">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+          <div className="relative min-w-[12rem] max-w-md flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="pl-9"
+              placeholder="Buscar por nome ou documento"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Buscar visitantes"
+            />
+          </div>
+          <p className="shrink-0 text-sm text-muted-foreground">
+            {filtered.length} {filtered.length === 1 ? 'visitante' : 'visitantes'}
+          </p>
+        </div>
+        <div
+          className="flex h-10 shrink-0 items-center gap-1 rounded-lg border border-border/70 bg-muted/25 p-1"
+          aria-label="Modo de visualização"
+        >
           {([
             { value: 'table', label: 'Tabela', icon: List },
             { value: 'cards', label: 'Cards', icon: LayoutGrid },
@@ -411,7 +417,7 @@ export function VisitorsPage() {
               type="button"
               variant={viewMode === value ? 'secondary' : 'ghost'}
               size="sm"
-              className="gap-2"
+              className="h-8 gap-2"
               onClick={() => changeViewMode(value)}
               aria-pressed={viewMode === value}
             >
