@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { toast } from 'sonner'
 import { CalendarClock, CalendarDays, CalendarRange, Columns3, Filter, LayoutGrid, List, MapPin, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/PageHeader'
@@ -59,6 +60,15 @@ function dateValue(value: string, endOfDay = false) {
   return Number.isNaN(time) ? null : time
 }
 
+async function copyPvNumber(pvNumber: string) {
+  try {
+    await navigator.clipboard.writeText(pvNumber)
+    toast.success(`PV ${pvNumber} copiada`)
+  } catch {
+    toast.error('Não foi possível copiar a PV')
+  }
+}
+
 export function VisitsPage() {
   const { user, isPlatformAdmin, role, canWrite } = useAuth()
   const { activeOrgId } = useOrg()
@@ -115,6 +125,11 @@ export function VisitsPage() {
   )
 
   const changeExperienceTab = (tab: ExperienceTab) => {
+    // Datas do ciclo em Período não devem filtrar Visitas/Eventos ao voltar.
+    if (experienceTab === 'periodo' && tab !== 'periodo') {
+      setStartDateFilter('')
+      setEndDateFilter('')
+    }
     setExperienceTab(tab)
     setEventKindFilter('todos')
     localStorage.setItem('visits-experience-tab', tab)
@@ -231,7 +246,7 @@ export function VisitsPage() {
         ))}
       </div>
 
-      <Card className="mx-auto w-full max-w-5xl">
+      <Card className="w-full">
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <CardTitle className="flex items-center gap-2 text-base font-semibold">
@@ -395,13 +410,31 @@ export function VisitsPage() {
               {filtered.map((visit) => (
                 <Link
                   key={visit.id}
-                  to={`/visitas/${visit.id}`}
+                  to={`/experiencias/${visit.id}`}
                   className="group flex min-h-52 flex-col rounded-xl border border-border/70 bg-card p-5 transition-all hover:-translate-y-0.5 hover:border-border hover:shadow-[0_4px_14px_rgba(15,47,42,0.06)]"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="line-clamp-2 font-semibold transition-opacity group-hover:opacity-90">{visit.title}</p>
-                      {visit.pvNumber ? <p className="mt-1 font-mono text-xs text-muted-foreground">PV {visit.pvNumber}</p> : null}
+                      <p
+                        className="truncate font-semibold transition-opacity group-hover:opacity-90"
+                        title={visit.title}
+                      >
+                        {visit.title}
+                      </p>
+                      {visit.pvNumber ? (
+                        <button
+                          type="button"
+                          className="mt-1 cursor-copy font-mono text-xs text-muted-foreground underline-offset-2 hover:underline"
+                          title="Copiar número da PV"
+                          onClick={(event) => {
+                            event.preventDefault()
+                            event.stopPropagation()
+                            void copyPvNumber(visit.pvNumber!)
+                          }}
+                        >
+                          PV {visit.pvNumber}
+                        </button>
+                      ) : null}
                       <Badge variant="secondary" className="mt-2 font-normal">
                         {visitEventLabel(visit)}
                       </Badge>
@@ -433,9 +466,24 @@ export function VisitsPage() {
                       {columnVisits.length === 0 ? (
                         <div className="rounded-lg border border-dashed border-border/70 p-5 text-center text-xs text-muted-foreground">Nenhuma experiência</div>
                       ) : columnVisits.map((visit) => (
-                        <Link key={visit.id} to={`/visitas/${visit.id}`} className="block rounded-lg border border-border/70 bg-card p-3 transition-all hover:border-border hover:shadow-[0_2px_8px_rgba(15,47,42,0.05)]">
-                          <p className="line-clamp-2 text-sm font-medium">{visit.title}</p>
-                          {visit.pvNumber ? <p className="mt-1 font-mono text-[11px] text-muted-foreground">PV {visit.pvNumber}</p> : null}
+                        <Link key={visit.id} to={`/experiencias/${visit.id}`} className="block rounded-lg border border-border/70 bg-card p-3 transition-all hover:border-border hover:shadow-[0_2px_8px_rgba(15,47,42,0.05)]">
+                          <p className="truncate text-sm font-medium" title={visit.title}>
+                            {visit.title}
+                          </p>
+                          {visit.pvNumber ? (
+                            <button
+                              type="button"
+                              className="mt-1 cursor-copy font-mono text-[11px] text-muted-foreground underline-offset-2 hover:underline"
+                              title="Copiar número da PV"
+                              onClick={(event) => {
+                                event.preventDefault()
+                                event.stopPropagation()
+                                void copyPvNumber(visit.pvNumber!)
+                              }}
+                            >
+                              PV {visit.pvNumber}
+                            </button>
+                          ) : null}
                           <Badge variant="secondary" className="mt-2 font-normal text-[11px]">
                             {visitEventLabel(visit)}
                           </Badge>
@@ -455,12 +503,14 @@ export function VisitsPage() {
               {filtered.map((visit) => (
                 <Link
                   key={visit.id}
-                  to={`/visitas/${visit.id}`}
+                  to={`/experiencias/${visit.id}`}
                   className="block rounded-xl border border-border/70 bg-muted/10 p-4 transition-all hover:bg-muted/35 hover:shadow-[0_1px_2px_rgba(15,47,42,0.04)]"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium">{visit.title}</p>
+                      <p className="truncate font-medium" title={visit.title}>
+                        {visit.title}
+                      </p>
                       <p className="mt-1 text-sm text-muted-foreground">
                         {formatDate(visit.startDate)} — {formatDate(visit.endDate)}
                       </p>
@@ -468,9 +518,17 @@ export function VisitsPage() {
                         {[visit.state, visit.city].filter(Boolean).join(' · ') || '—'}
                       </p>
                       {visit.pvNumber ? (
-                        <p className="mt-1 font-mono text-xs text-muted-foreground">
+                        <button
+                          type="button"
+                          className="mt-1 cursor-copy font-mono text-xs text-muted-foreground underline-offset-2 hover:underline"
+                          title="Copiar número da PV"
+                          onClick={(event) => {
+                            event.preventDefault()
+                            void copyPvNumber(visit.pvNumber!)
+                          }}
+                        >
                           PV: {visit.pvNumber}
-                        </p>
+                        </button>
                       ) : null}
                       <Badge variant="secondary" className="mt-2 font-normal">
                         {visitEventLabel(visit)}
@@ -489,13 +547,13 @@ export function VisitsPage() {
               <table className="min-w-full text-sm">
                 <thead className="border-b border-border/70 bg-muted/25 text-left text-xs tracking-wide text-muted-foreground uppercase">
                   <tr>
-                    <th className="px-4 py-3 font-medium">Estado</th>
-                    <th className="px-4 py-3 font-medium">Número da PV</th>
                     <th className="px-4 py-3 font-medium">Título</th>
                     <th className="px-4 py-3 font-medium">Tipo de experiência</th>
+                    <th className="px-4 py-3 font-medium">Número da PV</th>
                     <th className="px-4 py-3 font-medium">Data início</th>
                     <th className="px-4 py-3 font-medium">Data fim</th>
-                    <th className="px-4 py-3 font-medium">Local</th>
+                    <th className="px-4 py-3 font-medium">Estado</th>
+                    <th className="px-4 py-3 font-medium">Cidade</th>
                     <th className="px-4 py-3 font-medium">Status</th>
                     <th className="px-4 py-3 font-medium">Progresso</th>
                   </tr>
@@ -506,14 +564,11 @@ export function VisitsPage() {
                       key={visit.id}
                       className="border-b border-border/50 last:border-0 transition-colors hover:bg-muted/20"
                     >
-                      <td className="px-4 py-3.5 text-muted-foreground">{visit.state || '—'}</td>
-                      <td className="max-w-[140px] truncate px-4 py-3.5 font-mono text-xs text-muted-foreground">
-                        {visit.pvNumber || '—'}
-                      </td>
-                      <td className="px-4 py-3.5 font-medium">
+                      <td className="max-w-[220px] px-4 py-3.5 font-medium">
                         <Link
-                          to={`/visitas/${visit.id}`}
-                          className="underline-offset-4 hover:underline"
+                          to={`/experiencias/${visit.id}`}
+                          className="block truncate underline-offset-4 hover:underline"
+                          title={visit.title}
                         >
                           {visit.title}
                         </Link>
@@ -523,8 +578,23 @@ export function VisitsPage() {
                           {visitEventLabel(visit)}
                         </Badge>
                       </td>
+                      <td className="max-w-[140px] truncate px-4 py-3.5 font-mono text-xs text-muted-foreground">
+                        {visit.pvNumber ? (
+                          <button
+                            type="button"
+                            className="cursor-copy truncate underline-offset-2 hover:underline"
+                            title="Copiar número da PV"
+                            onClick={() => void copyPvNumber(visit.pvNumber!)}
+                          >
+                            {visit.pvNumber}
+                          </button>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
                       <td className="px-4 py-3.5 tabular-nums">{formatDate(visit.startDate)}</td>
                       <td className="px-4 py-3.5 tabular-nums">{formatDate(visit.endDate)}</td>
+                      <td className="px-4 py-3.5 text-muted-foreground">{visit.state || '—'}</td>
                       <td className="px-4 py-3.5 text-muted-foreground">{visit.city || '—'}</td>
                       <td className="px-4 py-3.5">
                         <VisitStatusBadge status={visit.status} />

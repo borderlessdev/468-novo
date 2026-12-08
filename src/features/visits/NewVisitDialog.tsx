@@ -83,6 +83,8 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
   const [suggestedPvNumber, setSuggestedPvNumber] = useState('1')
   const [allowDuplicatePv, setAllowDuplicatePv] = useState(false)
   const [pendingDuplicatePv, setPendingDuplicatePv] = useState<string | null>(null)
+  const [showQuickVisitorForm, setShowQuickVisitorForm] = useState(false)
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
 
   const form = useForm<VisitInput>({
     resolver: zodResolver(visitSchema),
@@ -118,7 +120,7 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
 
   const quickForm = useForm<QuickVisitorInput>({
     resolver: zodResolver(quickVisitorSchema),
-    defaultValues: { name: '', document: '', company: '' },
+    defaultValues: { name: '', document: '', company: '', email: '', phone: '' },
   })
 
   useEffect(() => {
@@ -135,6 +137,12 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
       setSuggestedPvNumber(suggested)
       setAllowDuplicatePv(false)
       setPendingDuplicatePv(null)
+      setDiscardConfirmOpen(false)
+      setShowQuickVisitorForm(false)
+      setSelectedVisitors([])
+      setSearch('')
+      setSearchResults([])
+      quickForm.reset({ name: '', document: '', company: '', email: '', phone: '' })
       form.reset({
         title: '',
         company: '',
@@ -200,23 +208,33 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
   const onQuickCreate = quickForm.handleSubmit(async (values) => {
     if (!user || !activeOrgId) return
     try {
+      const email = values.email.trim().toLowerCase()
+      const phone = values.phone.trim()
+      const company = values.company?.trim() || undefined
       const id = await createVisitor(user.uid, activeOrgId, {
         name: values.name,
         document: values.document,
-        company: values.company,
+        company,
+        email,
+        phone,
+        whatsapp: phone,
       })
       const created: Visitor = {
         id,
         name: values.name,
         document: values.document,
-        company: values.company,
+        company,
+        email,
+        phone,
+        whatsapp: phone,
         ownerId: user.uid,
         orgId: activeOrgId,
       }
       setVisitors((prev) => [...prev, created])
       addVisitor(created)
-      quickForm.reset()
-      toast.success('Visitante criado e adicionado')
+      quickForm.reset({ name: '', document: '', company: '', email: '', phone: '' })
+      setShowQuickVisitorForm(false)
+      toast.success('Visitante criado e adicionado à experiência')
     } catch (error) {
       console.error(error)
       toast.error('Não foi possível criar o visitante')
@@ -340,7 +358,7 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
             title: 'Nova visita criada',
             body: `"${values.title}" foi adicionada ao sistema`,
             visitId,
-            href: `/visitas/${visitId}`,
+            href: `/experiencias/${visitId}`,
             actorId: user.uid,
             actorName: profile?.name,
           })
@@ -349,13 +367,12 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
         }
       }
 
-      toast.success('Visita criada com sucesso')
-      form.reset()
-      setSelectedVisitors([])
-      setSearch('')
-      setSearchResults([])
-      setAllowDuplicatePv(false)
-      setPendingDuplicatePv(null)
+      toast.success(
+        selectedVisitors.length > 0
+          ? `Visita criada · ${selectedVisitors.length} visitante${selectedVisitors.length > 1 ? 's' : ''} vinculado${selectedVisitors.length > 1 ? 's' : ''}`
+          : 'Visita criada com sucesso',
+      )
+      clearDraftState()
       setOpen(false)
       onCreated?.()
     } catch (error) {
@@ -393,9 +410,103 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
     await createVisitWithValues({ ...values, pvNumber }, !alreadyExists)
   })
 
+  const hasUnsavedDraft = () => {
+    const values = form.getValues()
+    const filledText = [
+      values.title,
+      values.company,
+      values.state,
+      values.city,
+      values.vp,
+      values.vipAudience,
+      values.visitorCountry,
+      values.planterName,
+      values.postVisitInfo,
+      values.requesterContact,
+      values.approverName,
+      values.startDate,
+      values.endDate,
+      values.objective,
+      values.language,
+      values.templateId,
+      values.playbookId,
+    ].some((value) => (value ?? '').trim().length > 0)
+
+    if (filledText) return true
+    if (values.hasPlanting === true) return true
+    if (values.hasTicketSales === true) return true
+    if (values.vipSubtype) return true
+    if (values.eventScope) return true
+    if (values.status !== 'planejamento') return true
+    if (values.startWithChecklist !== true) return true
+    if (defaultEventKind) {
+      if (values.eventKind && values.eventKind !== defaultEventKind) return true
+    } else if (values.eventKind) {
+      return true
+    }
+
+    const pv = normalizePvNumber(values.pvNumber ?? '')
+    if (isValeOrg) {
+      if (pv && pv !== normalizePvNumber(suggestedPvNumber)) return true
+    } else if (pv) {
+      return true
+    }
+
+    if (
+      values.communityDailyCapacity &&
+      Object.keys(values.communityDailyCapacity).length > 0
+    ) {
+      return true
+    }
+
+    if (selectedVisitors.length > 0) return true
+    if (search.trim()) return true
+
+    const quick = quickForm.getValues()
+    return [quick.name, quick.document, quick.company, quick.email, quick.phone].some(
+      (value) => (value ?? '').trim().length > 0,
+    )
+  }
+
+  const clearDraftState = () => {
+    setSelectedVisitors([])
+    setSearch('')
+    setSearchResults([])
+    setShowQuickVisitorForm(false)
+    setAllowDuplicatePv(false)
+    setPendingDuplicatePv(null)
+    quickForm.reset({ name: '', document: '', company: '', email: '', phone: '' })
+    form.reset()
+  }
+
+  const requestClose = () => {
+    if (saving) return
+    if (hasUnsavedDraft()) {
+      setDiscardConfirmOpen(true)
+      return
+    }
+    clearDraftState()
+    setOpen(false)
+  }
+
+  const handleDialogOpenChange = (next: boolean) => {
+    if (next) {
+      setOpen(true)
+      return
+    }
+    if (discardConfirmOpen) return
+    requestClose()
+  }
+
+  const confirmDiscard = () => {
+    setDiscardConfirmOpen(false)
+    clearDraftState()
+    setOpen(false)
+  }
+
   return (
     <>
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleDialogOpenChange}>
       <DialogContent className="max-w-5xl">
         <DialogHeader>
           <DialogTitle>
@@ -740,15 +851,9 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
 
           <div className="space-y-4 rounded-xl border border-border bg-muted/30 p-4">
             <div>
-              <h3 className="font-semibold">
-                {defaultEventKind === 'evento'
-                  ? 'Convidados deste evento'
-                  : 'Visitantes'}
-              </h3>
+              <h3 className="font-semibold">Visitantes</h3>
               <p className="mt-1 text-xs text-muted-foreground">
-                {defaultEventKind === 'evento'
-                  ? 'Busque convidados existentes ou cadastre um novo rapidamente.'
-                  : 'Busque visitantes existentes ou cadastre um novo rapidamente.'}
+                Convidados da experiência (CRM). Não são clientes com login no sistema.
               </p>
             </div>
 
@@ -800,27 +905,86 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
             ) : null}
 
             <div className="space-y-3 border-t border-border pt-4">
-              <h4 className="text-sm font-medium">Cadastrar novo visitante rápido</h4>
-              <div className="space-y-2">
-                <Label>Nome do visitante *</Label>
-                <Input {...quickForm.register('name')} />
-              </div>
-              <div className="space-y-2">
-                <Label>Documento (CPF/passaporte) *</Label>
-                <Input {...quickForm.register('document')} />
-              </div>
-              <div className="space-y-2">
-                <Label>Empresa (opcional)</Label>
-                <Input {...quickForm.register('company')} />
-              </div>
-              <Button type="button" variant="secondary" onClick={onQuickCreate}>
-                Criar e adicionar à visita
-              </Button>
+              {showQuickVisitorForm ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-medium">Cadastrar novo visitante rápido</h4>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 px-2 text-xs"
+                      onClick={() => setShowQuickVisitorForm(false)}
+                    >
+                      Fechar
+                    </Button>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Nome do visitante *</Label>
+                    <Input {...quickForm.register('name')} />
+                    {quickForm.formState.errors.name ? (
+                      <p className="text-xs text-destructive">
+                        {quickForm.formState.errors.name.message}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Documento (CPF/passaporte) *</Label>
+                    <Input {...quickForm.register('document')} />
+                    {quickForm.formState.errors.document ? (
+                      <p className="text-xs text-destructive">
+                        {quickForm.formState.errors.document.message}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="space-y-2">
+                    <Label>E-mail *</Label>
+                    <Input type="email" autoComplete="email" {...quickForm.register('email')} />
+                    {quickForm.formState.errors.email ? (
+                      <p className="text-xs text-destructive">
+                        {quickForm.formState.errors.email.message}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="space-y-2">
+                    <Label>WhatsApp / celular *</Label>
+                    <Input
+                      type="tel"
+                      inputMode="tel"
+                      placeholder="11999999999"
+                      {...quickForm.register('phone')}
+                    />
+                    {quickForm.formState.errors.phone ? (
+                      <p className="text-xs text-destructive">
+                        {quickForm.formState.errors.phone.message}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Empresa (opcional)</Label>
+                    <Input {...quickForm.register('company')} />
+                  </div>
+                  <Button type="button" variant="secondary" onClick={onQuickCreate}>
+                    Criar e adicionar
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex justify-center">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setShowQuickVisitorForm(true)}
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    Cadastrar novo visitante rápido
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
 
           <div className="flex justify-end gap-2 lg:col-span-2">
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+            <Button type="button" variant="outline" onClick={requestClose}>
               Cancelar
             </Button>
             <Button type="submit" disabled={saving}>
@@ -828,6 +992,29 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
             </Button>
           </div>
         </form>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog open={discardConfirmOpen} onOpenChange={setDiscardConfirmOpen}>
+      <DialogContent
+        className="z-[70] max-w-md"
+        overlayClassName="z-[65] bg-black/55 backdrop-blur-md"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        <DialogHeader>
+          <DialogTitle>Descartar alterações?</DialogTitle>
+          <DialogDescription>
+            Há dados preenchidos neste formulário. Se sair agora, nada será salvo.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="outline" onClick={() => setDiscardConfirmOpen(false)}>
+            Continuar editando
+          </Button>
+          <Button type="button" variant="destructive" onClick={confirmDiscard}>
+            Sair sem salvar
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
 

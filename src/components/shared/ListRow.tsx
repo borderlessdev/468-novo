@@ -36,21 +36,44 @@ export function ListRowLink({ to, title, meta, trailing, className }: ListRowLin
   )
 }
 
+type SectionCardTone = 'default' | 'critical' | 'attention'
+
 interface SectionCardHeaderProps {
   title: string
   icon?: LucideIcon
   count?: number
+  /** Destaque visual do contador/ícone (ex.: central de operações). */
+  tone?: SectionCardTone
   action?: React.ReactNode
   className?: string
 }
+
+const SECTION_TONE = {
+  default: {
+    icon: 'bg-muted/70 text-muted-foreground ring-border/60',
+    count: 'bg-muted text-muted-foreground',
+  },
+  critical: {
+    icon: 'bg-destructive/10 text-destructive ring-destructive/20',
+    count: 'bg-destructive/15 text-destructive',
+  },
+  attention: {
+    icon: 'bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300',
+    count: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
+  },
+} as const
 
 export function SectionCardHeader({
   title,
   icon: Icon,
   count,
+  tone = 'default',
   action,
   className,
 }: SectionCardHeaderProps) {
+  const hasItems = typeof count === 'number' && count > 0
+  const palette = hasItems ? SECTION_TONE[tone] : SECTION_TONE.default
+
   return (
     <div
       className={cn(
@@ -60,13 +83,23 @@ export function SectionCardHeader({
     >
       <div className="flex min-w-0 items-center gap-2.5">
         {Icon ? (
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 ring-1 ring-border/60">
-            <Icon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+          <div
+            className={cn(
+              'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1',
+              palette.icon,
+            )}
+          >
+            <Icon className="h-3.5 w-3.5" aria-hidden />
           </div>
         ) : null}
         <h3 className="truncate text-base font-semibold leading-none">{title}</h3>
         {typeof count === 'number' ? (
-          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+          <span
+            className={cn(
+              'inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums',
+              palette.count,
+            )}
+          >
             {count}
           </span>
         ) : null}

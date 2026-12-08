@@ -236,7 +236,7 @@ export function VisitDetailPage() {
       const visitData = await getVisit(id)
       if (!visitData) {
         toast.error('Visita não encontrada')
-        navigate('/visitas')
+        navigate('/experiencias')
         return
       }
       setVisit(visitData)
@@ -521,7 +521,7 @@ export function VisitDetailPage() {
       }
       const newId = await duplicateVisit(id, user.uid, { pvNumber: finalPv })
       toast.success('Visita duplicada')
-      navigate(`/visitas/${newId}`)
+      navigate(`/experiencias/${newId}`)
     } catch (error) {
       console.error(error)
       toast.error('Não foi possível duplicar')
@@ -540,7 +540,7 @@ export function VisitDetailPage() {
       if (!user) return
       await deleteVisit(item.id, user.uid)
       toastMovedToTrash('Visita movida para a lixeira')
-      navigate('/visitas')
+      navigate('/experiencias')
     })
   }
 
@@ -2076,7 +2076,7 @@ export function VisitDetailPage() {
                 <div>
                   <p className="text-sm font-semibold">Link único de cadastro da visita</p>
                   <p className="text-xs text-muted-foreground">
-                    Um só link para o cliente/visitantes — podem incluir várias pessoas
+                    Um só link para os visitantes — podem incluir várias pessoas
                     na mesma solicitação.
                   </p>
                 </div>

@@ -8,7 +8,8 @@ const TYPES = new Set([
   'visit_created', 'visit_status_changed', 'task_created', 'task_status_changed',
   'task_due_soon', 'task_overdue', 'document_uploaded', 'document_pending',
   'finance_nf_due', 'finance_nf_overdue', 'finance_approval', 'team_updated',
-  'activity_soon', 'visit_soon', 'guest_confirmed', 'guest_registration',
+  'activity_soon', 'activity_assigned', 'task_assigned', 'visit_soon',
+  'guest_confirmed', 'guest_registration',
 ])
 
 function enabled(data: FirebaseFirestore.DocumentData, type: string): boolean {
@@ -24,6 +25,7 @@ function typeToPreference(type: string): string {
     visit_created: 'visitCreated', visit_soon: 'visitSoon', task_created: 'taskCreated',
     task_status_changed: 'taskStatusChanged', document_uploaded: 'documentUploaded',
     document_pending: 'documentPending', team_updated: 'teamUpdated', activity_soon: 'activitySoon',
+    activity_assigned: 'activityAssigned', task_assigned: 'taskAssigned',
     guest_confirmed: 'guestConfirmed', guest_registration: 'guestRegistration',
   } as Record<string, string>)[type] ?? type
 }

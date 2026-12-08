@@ -154,6 +154,45 @@ export async function notifyVisitStakeholders(
   )
 }
 
+/** Notifica usuários recém-atribuídos (responsável de atividade ou tarefa). */
+export async function notifyAssignees(input: {
+  recipientIds: string[]
+  type: Extract<NotificationType, 'activity_assigned' | 'task_assigned'>
+  title: string
+  body: string
+  visitId?: string
+  entityId?: string
+  href?: string
+  actorId?: string
+  actorName?: string
+  dedupeKeyPrefix?: string
+}): Promise<void> {
+  const unique = [...new Set(input.recipientIds.filter(Boolean))]
+  const recipients = input.actorId
+    ? unique.filter((id) => id !== input.actorId)
+    : unique
+  if (recipients.length === 0) return
+
+  await Promise.all(
+    recipients.map((recipientId) =>
+      createNotification({
+        recipientId,
+        type: input.type,
+        title: input.title,
+        body: input.body,
+        visitId: input.visitId,
+        entityId: input.entityId,
+        href: input.href,
+        actorId: input.actorId,
+        actorName: input.actorName,
+        dedupeKey: input.dedupeKeyPrefix
+          ? `${input.dedupeKeyPrefix}:${recipientId}`
+          : undefined,
+      }),
+    ),
+  )
+}
+
 export async function notificationExistsByDedupeKey(
   recipientId: string,
   dedupeKey: string,

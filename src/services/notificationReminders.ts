@@ -204,7 +204,7 @@ export async function scanDueReminders(
         body: `"${visit.title}" ${formatDueLabel(days).replace('vence', 'começa')}`,
         visitId: visit.id,
         entityId: visit.id,
-        href: `/visitas/${visit.id}`,
+        href: `/experiencias/${visit.id}`,
         dedupeKey: `visit_soon:${visit.id}:${visit.startDate}`,
       })
     }
@@ -218,7 +218,7 @@ export async function scanDueReminders(
         body: `"${visit?.title ?? 'Uma visita'}" precisa de atenção na documentação`,
         visitId,
         entityId: visitId,
-        href: `/visitas/${visitId}`,
+        href: `/experiencias/${visitId}`,
         dedupeKey: `document_pending:${visitId}:${today}`,
       })
     }
@@ -255,7 +255,7 @@ export async function scanDueReminders(
           body: `${link.visitorName} — ${visit.title}`,
           visitId: visit.id,
           entityId: link.id,
-          href: `/visitas/${visit.id}`,
+          href: `/experiencias/${visit.id}`,
           dedupeKey: `guest_confirmed:${link.id}:${link.confirmationStatus}`,
         })
       }
@@ -295,7 +295,7 @@ export async function scanDueReminders(
           body: `${names || link.visitorName} — ${visit.title}`,
           visitId: visit.id,
           entityId: link.id,
-          href: `/visitas/${visit.id}`,
+          href: `/experiencias/${visit.id}`,
           dedupeKey: `guest_registration:${link.id}:${latest}`,
         })
       }

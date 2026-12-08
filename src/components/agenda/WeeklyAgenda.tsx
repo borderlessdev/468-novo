@@ -67,11 +67,15 @@ function DraggableActivity({
       {...(disabled ? {} : attributes)}
       onClick={onClick}
       className={cn(
-        'w-full rounded-md border bg-primary/10 px-2 py-2 text-left text-xs font-medium leading-snug text-primary shadow-sm transition-colors hover:bg-primary/15',
-        isDragging && 'opacity-60',
-        disabled ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing',
+        'w-full rounded-md border bg-primary/10 px-2 py-2 text-left text-xs font-medium leading-snug text-primary shadow-sm transition-colors',
+        'cursor-pointer hover:bg-primary/20 hover:shadow-md',
+        !disabled && 'active:cursor-grabbing',
+        isDragging && 'cursor-grabbing opacity-60 shadow-md',
       )}
-      style={{ transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined }}
+      style={{
+        transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
+        cursor: isDragging ? 'grabbing' : undefined,
+      }}
     >
       {activity.title}
     </button>

@@ -104,7 +104,7 @@ export const sendDailyOperationalReminders = onSchedule(
 
       const startIn = daysUntil(String(visit.startDate ?? ''), today)
       if (startIn >= 0 && startIn <= 2) {
-        await sendTo('visit_soon', visitId, 'Visita próxima', `“${title}” começa ${startIn === 0 ? 'hoje' : `em ${startIn} dia(s)`}.`, `/visitas/${visitId}`, `visit-soon:${visitId}:${visit.startDate}`)
+        await sendTo('visit_soon', visitId, 'Visita próxima', `“${title}” começa ${startIn === 0 ? 'hoje' : `em ${startIn} dia(s)`}.`, `/experiencias/${visitId}`, `visit-soon:${visitId}:${visit.startDate}`)
       }
 
       const [tasks, finance, activities, placeholders, documents] = await Promise.all([
@@ -160,7 +160,7 @@ export const sendDailyOperationalReminders = onSchedule(
       const categories = new Set(documents.docs.filter((doc) => doc.get('isDeleted') !== true).map((doc) => String(doc.get('category') ?? '')))
       const missing = placeholders.docs.some((doc) => !categories.has(String(doc.get('category') ?? '')))
       if (missing || (placeholders.empty && documents.empty)) {
-        await sendTo('document_pending', visitId, 'Documentos pendentes', `“${title}” precisa de atenção na documentação.`, `/visitas/${visitId}`, `documents:${visitId}:${today}`)
+        await sendTo('document_pending', visitId, 'Documentos pendentes', `“${title}” precisa de atenção na documentação.`, `/experiencias/${visitId}`, `documents:${visitId}:${today}`)
       }
     }
   },

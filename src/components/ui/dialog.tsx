@@ -25,10 +25,12 @@ export const DialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
     /** Classes extras para o botão "X" de fechar (padrão: discreto). */
     closeClassName?: string
+    /** Classes extras para o overlay (ex.: blur mais forte em confirmações). */
+    overlayClassName?: string
   }
->(({ className, closeClassName, children, ...props }, ref) => (
+>(({ className, closeClassName, overlayClassName, children, ...props }, ref) => (
   <DialogPortal>
-    <DialogOverlay />
+    <DialogOverlay className={overlayClassName} />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(

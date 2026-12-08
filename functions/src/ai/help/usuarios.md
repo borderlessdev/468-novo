@@ -5,9 +5,10 @@ Rota Admin Master: `/empresas/administradores` (console Master → **Administrad
 
 ## Distinção importante
 - **Funcionário / usuário da empresa** = conta de login da equipe (convite em **Funcionários**).
-- **Cliente** = conta de acesso do cliente da pasta (menu **Clientes** `/clientes`; convite sai do evento/visita).
-- **Visitante** = pessoa do CRM / convidado da visita (menu **Visitantes** ou portal).
-- Se alguém perguntar “como criar um funcionário?”, NUNCA oriente o fluxo de Visitantes nem o de Clientes.
+- **Cliente** = conta de acesso do cliente da pasta (menu **Clientes** `/clientes`; convite de login sai de Clientes ou do painel de editores da experiência).
+- **Visitante** = convidado da experiência / cadastro CRM (`/crm` ou portal). Não tem login de cliente.
+- Ao criar experiência, adicionar visitante **não** cria convite de cliente.
+- Se alguém perguntar “como criar um funcionário?”, NUNCA oriente o fluxo de Visitantes/CRM nem o de Clientes.
 
 ## Admin Master convida Admin da empresa
 1. No console Master, abra **Administradores** na barra lateral.

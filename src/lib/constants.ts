@@ -94,7 +94,7 @@ export const NAV_GROUPS = [
   {
     label: 'Experiências',
     items: [
-      { to: '/visitas', label: 'Experiências', icon: 'MapPin' },
+      { to: '/experiencias', label: 'Experiências', icon: 'MapPin' },
       { to: '/programacao', label: 'Programação', icon: 'Calendar' },
       { to: '/crm', label: 'CRM', icon: 'Users' },
       { to: '/planejamento', label: 'Planejamento', icon: 'ListTodo' },

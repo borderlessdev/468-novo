@@ -51,6 +51,12 @@ function LegacyVisitorsRedirect() {
   return <Navigate to={`/crm${search}`} replace />
 }
 
+function LegacyVisitsRedirect() {
+  const { pathname, search } = useLocation()
+  const rest = pathname.replace(/^\/visitas/, '') || ''
+  return <Navigate to={`/experiencias${rest}${search}`} replace />
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -86,8 +92,10 @@ export default function App() {
             <Route element={<AppShell />}>
               <Route path="/" element={<DashboardPage />} />
               <Route path="/operacoes" element={<OperationsPage />} />
-              <Route path="/visitas" element={<VisitsPage />} />
-              <Route path="/visitas/:id" element={<VisitDetailPage />} />
+              <Route path="/experiencias" element={<VisitsPage />} />
+              <Route path="/experiencias/:id" element={<VisitDetailPage />} />
+              <Route path="/visitas" element={<LegacyVisitsRedirect />} />
+              <Route path="/visitas/:id" element={<LegacyVisitsRedirect />} />
               <Route path="/programacao" element={<AgendaPage />} />
               <Route path="/agenda" element={<LegacyAgendaRedirect />} />
               <Route path="/crm" element={<VisitorsPage />} />

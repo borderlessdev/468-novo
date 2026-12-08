@@ -1,15 +1,16 @@
 # Visitantes (CRM)
 
-Rota: `/visitantes`
+Rota: `/crm`
 
-**Atenção:** Visitante ≠ funcionário.
-- **Visitante** = convidado da visita / cadastro CRM.
+**Atenção:** Visitante ≠ cliente ≠ funcionário.
+- **Visitante** = convidado da experiência / cadastro CRM (sem login no sistema).
+- **Cliente** = conta com acesso (`/clientes`).
 - **Funcionário** = usuário da empresa (menu **Funcionários** / convite por e-mail).
 
 ## Cadastro
-1. Abra **Visitantes** no menu.
+1. Abra **CRM** no menu.
 2. Cadastre nome, documento, empresa e contatos.
-3. Vincule visitantes a uma visita no detalhe da visita.
+3. Vincule visitantes a uma experiência no detalhe ou ao criar a experiência.
 
 ## Portal do visitante
 No detalhe da visita, em **Portal do visitante**:

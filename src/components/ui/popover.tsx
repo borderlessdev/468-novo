@@ -23,6 +23,7 @@ export const PopoverContent = React.forwardRef<
         'data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2',
         className,
       )}
+      data-radix-popover-content=""
       {...props}
     />
   </PopoverPrimitive.Portal>

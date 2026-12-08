@@ -373,7 +373,7 @@ async function createOwnerNotification(input: {
     body: input.body,
     visitId: input.visitId,
     entityId: input.linkId,
-    href: `/visitas/${input.visitId}`,
+    href: `/experiencias/${input.visitId}`,
     read: false,
     dedupeKey: input.dedupeKey,
     createdAt: FieldValue.serverTimestamp(),

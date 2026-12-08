@@ -444,9 +444,9 @@ export function OrganizationDetailPage() {
     const extras = Object.entries(counts)
       .filter(([role]) => !ROLE_BAR_ORDER.includes(role as OrganizationMember['orgRole']))
       .map(([role, value]) => ({
-        name: ROLE_LABEL[role as OrganizationMember['orgRole']] ?? role,
-        value,
-      }))
+      name: ROLE_LABEL[role as OrganizationMember['orgRole']] ?? role,
+      value,
+    }))
     return [...orderedKnown, ...extras]
   }, [members])
 
@@ -687,7 +687,7 @@ export function OrganizationDetailPage() {
       if (currentOrgId !== orgId) {
         navigate(`/empresas/${currentOrgId}`)
       } else {
-        await load()
+      await load()
       }
     } catch (error) {
       console.error(error)
@@ -782,16 +782,16 @@ export function OrganizationDetailPage() {
         <Card className="flex flex-col">
           <CardHeader>
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <FolderOpen className="h-5 w-5" />
-                </div>
-                <div>
-                  <CardTitle className="text-base">Dados da pasta</CardTitle>
-                  <CardDescription>
-                    Pessoas desta empresa só enxergam o sistema dela.
-                  </CardDescription>
-                </div>
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <FolderOpen className="h-5 w-5" />
+              </div>
+              <div>
+                <CardTitle className="text-base">Dados da pasta</CardTitle>
+                <CardDescription>
+                  Pessoas desta empresa só enxergam o sistema dela.
+                </CardDescription>
+              </div>
               </div>
               {!editingDados ? (
                 <Button
@@ -896,7 +896,7 @@ export function OrganizationDetailPage() {
         >
           <CardHeader className="shrink-0 pb-1 pt-4">
             <div className="flex items-center justify-between gap-2">
-              <CardTitle className="text-base">Ocupação de acessos</CardTitle>
+            <CardTitle className="text-base">Ocupação de acessos</CardTitle>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
@@ -912,10 +912,10 @@ export function OrganizationDetailPage() {
                 </PopoverTrigger>
                 <PopoverContent className="max-w-xs space-y-1.5 p-3 text-sm text-muted-foreground">
                   <p>
-                    {used} de {cap} utilizados
-                    {pending > 0
-                      ? ` (${pending} convite${pending === 1 ? '' : 's'} pendente${pending === 1 ? '' : 's'})`
-                      : ''}
+              {used} de {cap} utilizados
+              {pending > 0
+                ? ` (${pending} convite${pending === 1 ? '' : 's'} pendente${pending === 1 ? '' : 's'})`
+                : ''}
                     .
                   </p>
                   <p>
@@ -924,7 +924,7 @@ export function OrganizationDetailPage() {
                   </p>
                 </PopoverContent>
               </Popover>
-            </div>
+                </div>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden pt-0">
             <div className="shrink-0 space-y-2">
@@ -937,18 +937,18 @@ export function OrganizationDetailPage() {
               />
               <Progress value={pct} className="h-2" />
               {pending > 0 ? (
-                <p className="text-xs text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                   Inclui {pending} convite{pending === 1 ? '' : 's'} pendente
                   {pending === 1 ? '' : 's'}
                 </p>
               ) : null}
-            </div>
+                    </div>
             <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden">
               <div className="flex shrink-0 items-center justify-between gap-2">
                 <p className="text-xs font-medium text-foreground/55">Por tipo de usuário</p>
-                <Button
-                  type="button"
-                  variant="ghost"
+                    <Button
+                      type="button"
+                      variant="ghost"
                   size="icon"
                   className="h-7 w-7 shrink-0"
                   onClick={() => setRolesModalOpen(true)}
@@ -956,8 +956,8 @@ export function OrganizationDetailPage() {
                   title="Ver todas as categorias"
                 >
                   <Maximize2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
+                    </Button>
+                  </div>
               <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
                 <ReactECharts
                   key={`roles-${roleCounts.map((row) => `${row.name}:${row.value}`).join('|')}`}
@@ -973,12 +973,12 @@ export function OrganizationDetailPage() {
       </div>
 
       <Card>
-          <CardHeader>
+        <CardHeader>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                   <Users className="h-5 w-5" />
-                </div>
+            </div>
                 <div className="flex items-center gap-2">
                   <CardTitle className="text-base">Membros com acesso</CardTitle>
                   <Badge variant="secondary" className="gap-1">
@@ -1020,9 +1020,9 @@ export function OrganizationDetailPage() {
                   <Plus className="h-4 w-4" />
                   Adicionar admin
                 </Button>
-              </div>
             </div>
-          </CardHeader>
+          </div>
+        </CardHeader>
           <CardContent className="space-y-3">
             {accessRows.length === 0 ? (
               <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
@@ -1072,9 +1072,9 @@ export function OrganizationDetailPage() {
                               <td className="px-4 py-2.5 text-right">
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
+              <Button
+                type="button"
+                variant="ghost"
                                       size="icon"
                                       className="h-8 w-8"
                                       aria-label={`Ações de ${member.name}`}
@@ -1093,9 +1093,9 @@ export function OrganizationDetailPage() {
                                     <DropdownMenuItem
                                       className="gap-2 text-destructive focus:text-destructive"
                                       onClick={() => removeDialog.requestDelete(member)}
-                                    >
-                                      <Trash2 className="h-4 w-4" />
-                                      Remover
+              >
+                <Trash2 className="h-4 w-4" />
+                Remover
                                     </DropdownMenuItem>
                                   </DropdownMenuContent>
                                 </DropdownMenu>
@@ -1117,7 +1117,7 @@ export function OrganizationDetailPage() {
                                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                                   <span className="truncate font-medium capitalize">{localName}</span>
                                   <Badge variant="warning">Aguardando acesso</Badge>
-                                </div>
+                  </div>
                               </div>
                             </td>
                             <td className="px-4 py-2.5 text-muted-foreground">{invite.email}</td>
@@ -1127,15 +1127,15 @@ export function OrganizationDetailPage() {
                             <td className="px-4 py-2.5 text-right">
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button
-                                    type="button"
+                    <Button
+                      type="button"
                                     variant="ghost"
                                     size="icon"
                                     className="h-8 w-8"
                                     aria-label={`Ações do convite ${invite.email}`}
                                   >
                                     <MoreVertical className="h-4 w-4" />
-                                  </Button>
+                    </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                   <DropdownMenuItem
@@ -1152,7 +1152,7 @@ export function OrganizationDetailPage() {
                       })}
                     </tbody>
                   </table>
-                </div>
+                  </div>
 
                 <div className="flex items-center justify-center gap-3">
                   <Button
@@ -1198,7 +1198,7 @@ export function OrganizationDetailPage() {
         >
           excluir pasta inteira
         </button>
-      </div>
+            </div>
 
       <Dialog open={inviteAdminModalOpen} onOpenChange={setInviteAdminModalOpen}>
         <DialogContent className="max-w-md">
@@ -1257,26 +1257,26 @@ export function OrganizationDetailPage() {
               </div>
             ) : null}
             <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
+                    <Button
+                      type="button"
+                      variant="outline"
                 onClick={() => setInviteAdminModalOpen(false)}
               >
                 Fechar
-              </Button>
-              <Button
-                type="button"
+                    </Button>
+                  <Button
+                    type="button"
                 className="text-white hover:text-white"
-                disabled={
+                    disabled={
                   invitingAdmin || seatsFull || org.status !== 'active' || !adminEmail.trim()
                 }
                 onClick={() => void handleInviteAdmin()}
               >
                 <Shield className="h-4 w-4" />
                 {invitingAdmin ? 'Enviando…' : 'Enviar convite'}
-              </Button>
-            </div>
-          </div>
+                  </Button>
+                </div>
+              </div>
         </DialogContent>
       </Dialog>
 
@@ -1299,7 +1299,7 @@ export function OrganizationDetailPage() {
               ) : (
                 <p className="text-center text-sm text-muted-foreground">Sem logo</p>
               )}
-            </div>
+                </div>
             <div className="flex w-full flex-wrap items-center justify-center gap-2">
               <Button type="button" variant="outline" disabled={logoBusy} asChild={!logoBusy}>
                 {logoBusy ? (
@@ -1323,11 +1323,11 @@ export function OrganizationDetailPage() {
                       }}
                     />
                   </label>
-                )}
-              </Button>
+                      )}
+                    </Button>
               {org.logoUrl ? (
-                <Button
-                  type="button"
+              <Button
+                type="button"
                   variant="outline"
                   size="icon"
                   className="text-destructive hover:text-destructive"
@@ -1337,8 +1337,8 @@ export function OrganizationDetailPage() {
                   title="Remover logo"
                 >
                   <Trash2 className="h-4 w-4" />
-                </Button>
-              ) : null}
+              </Button>
+          ) : null}
             </div>
           </div>
         </DialogContent>
@@ -1385,7 +1385,7 @@ export function OrganizationDetailPage() {
                 onChange={(event) => setEditName(event.target.value)}
                 placeholder="Nome"
               />
-            </div>
+              </div>
             <div className="space-y-1.5">
               <Label>E-mail</Label>
               <Input value={editMember?.email ?? ''} readOnly className="bg-muted/40" />
@@ -1423,14 +1423,14 @@ export function OrganizationDetailPage() {
               </p>
             )}
             <div className="flex justify-end gap-2">
-              <Button
-                type="button"
+                          <Button
+                            type="button"
                 variant="outline"
                 disabled={savingMember}
                 onClick={() => setEditMember(null)}
               >
                 Cancelar
-              </Button>
+                          </Button>
               <Button
                 type="button"
                 className="text-white hover:text-white"
@@ -1439,8 +1439,8 @@ export function OrganizationDetailPage() {
               >
                 {savingMember ? 'Salvando…' : 'Salvar'}
               </Button>
-            </div>
-          </div>
+              </div>
+      </div>
         </DialogContent>
       </Dialog>
 

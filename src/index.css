@@ -84,15 +84,25 @@ html.dark {
   color-scheme: dark;
 }
 
-/* Ícone nativo do date/time no Chromium fica preto no dark mode sem isso. */
-.dark input[type='date']::-webkit-calendar-picker-indicator,
-.dark input[type='datetime-local']::-webkit-calendar-picker-indicator,
-.dark input[type='month']::-webkit-calendar-picker-indicator,
-.dark input[type='week']::-webkit-calendar-picker-indicator,
-.dark input[type='time']::-webkit-calendar-picker-indicator {
+/* color-scheme: dark já clareia o ícone nativo; invert() em cima deixava preto de novo.
+   Em engines que ainda pintam o glyph escuro, força ícone branco via filter só no indicator. */
+html.dark input[type='date'],
+html.dark input[type='datetime-local'],
+html.dark input[type='month'],
+html.dark input[type='week'],
+html.dark input[type='time'] {
+  color-scheme: dark;
+}
+
+html.dark input[type='date']::-webkit-calendar-picker-indicator,
+html.dark input[type='datetime-local']::-webkit-calendar-picker-indicator,
+html.dark input[type='month']::-webkit-calendar-picker-indicator,
+html.dark input[type='week']::-webkit-calendar-picker-indicator,
+html.dark input[type='time']::-webkit-calendar-picker-indicator {
   cursor: pointer;
-  filter: invert(1) brightness(1.35);
-  opacity: 0.9;
+  opacity: 1;
+  /* Força branco independente do glyph nativo (escuro ou claro). */
+  filter: invert(1) brightness(0) invert(1);
 }
 
 html,

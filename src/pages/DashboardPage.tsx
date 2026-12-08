@@ -292,7 +292,7 @@ export function DashboardPage() {
       .map((visit) => ({
         id: visit.id,
         name: visit.title,
-        href: `/visitas/${visit.id}`,
+        href: `/experiencias/${visit.id}`,
       }))
   const upcoming = [...cycleVisits].sort((a, b) => a.startDate.localeCompare(b.startDate))
   const periodHref = visitsPeriodHref(range.startIso, range.endIso)
@@ -506,7 +506,7 @@ export function DashboardPage() {
               displayedVisits.map((visit) => (
                 <ListRowLink
                   key={visit.id}
-                  to={`/visitas/${visit.id}`}
+                  to={`/experiencias/${visit.id}`}
                   title={visit.title}
                   meta={`${visitEventLabel(visit)} · ${formatDate(visit.startDate)}${visit.city ? ` · ${visit.city}` : ''}`}
                   trailing={

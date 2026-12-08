@@ -41,7 +41,11 @@ export function NotificationTypeIcon({
     case 'task_status_changed':
     case 'task_due_soon':
     case 'task_overdue':
+    case 'task_assigned':
       return <CheckSquare className={className} />
+    case 'activity_soon':
+    case 'activity_assigned':
+      return <CalendarDays className={className} />
     case 'document_uploaded':
     case 'document_pending':
       return <FileText className={className} />
@@ -68,7 +72,11 @@ export function notificationIconBgClass(type: NotificationType): string {
     case 'task_status_changed':
     case 'task_due_soon':
     case 'task_overdue':
+    case 'task_assigned':
       return 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+    case 'activity_soon':
+    case 'activity_assigned':
+      return 'bg-sky-500/10 text-sky-600 dark:text-sky-400'
     case 'document_uploaded':
     case 'document_pending':
       return 'bg-violet-500/10 text-violet-600 dark:text-violet-400'

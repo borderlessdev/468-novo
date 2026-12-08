@@ -48,7 +48,7 @@ export function visitsPeriodHref(startIso: string, endIso: string) {
     de: startIso,
     ate: endIso,
   })
-  return `/visitas?${params.toString()}`
+  return `/experiencias?${params.toString()}`
 }
 
 export function visitEventKindLabel(kind?: VisitEventKind | null): string {

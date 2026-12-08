@@ -11,6 +11,8 @@ export interface NotificationPreferences {
   documentUploaded: boolean
   teamUpdated: boolean
   activitySoon: boolean
+  activityAssigned: boolean
+  taskAssigned: boolean
   taskOverdue: boolean
   visitSoon: boolean
   documentPending: boolean
@@ -30,6 +32,8 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   documentUploaded: true,
   teamUpdated: true,
   activitySoon: true,
+  activityAssigned: true,
+  taskAssigned: true,
   taskOverdue: true,
   visitSoon: true,
   documentPending: true,
@@ -123,6 +127,16 @@ export const NOTIFICATION_PREFERENCE_ITEMS: {
     label: 'Programação próxima',
     description: 'Avisos de atividades nas próximas 24 horas',
   },
+  {
+    key: 'activityAssigned',
+    label: 'Responsável na programação',
+    description: 'Quando você for atribuído como responsável de uma atividade',
+  },
+  {
+    key: 'taskAssigned',
+    label: 'Responsável em tarefa',
+    description: 'Quando uma tarefa for atribuída a você',
+  },
 ]
 
 const TYPE_TO_PREFERENCE: Record<NotificationType, keyof NotificationPreferences> = {
@@ -140,6 +154,8 @@ const TYPE_TO_PREFERENCE: Record<NotificationType, keyof NotificationPreferences
   document_pending: 'documentPending',
   team_updated: 'teamUpdated',
   activity_soon: 'activitySoon',
+  activity_assigned: 'activityAssigned',
+  task_assigned: 'taskAssigned',
   guest_confirmed: 'guestConfirmed',
   guest_registration: 'guestRegistration',
 }

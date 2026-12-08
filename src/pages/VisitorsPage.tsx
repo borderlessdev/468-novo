@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { toastMovedToTrash } from '@/lib/toast'
-import { Building2, Columns3, Gift, Globe2, LayoutGrid, List, Plus, Search, Upload, Utensils, Users } from 'lucide-react'
+import { Building2, CalendarRange, Columns3, Gift, Globe2, LayoutGrid, List, MapPin, Plus, Search, Upload, Utensils, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { PageHeader, EmptyState } from '@/components/shared/PageHeader'
 import { ConfirmDeleteDialog, useConfirmDelete } from '@/components/shared/ConfirmDeleteDialog'
@@ -41,14 +41,42 @@ import {
 import { usesValeDashboard } from '@/lib/orgDashboard'
 import { parseVisitorWorkbook } from '@/lib/visitorImport'
 import { visitorSchema, parseOptionalNumber } from '@/lib/validations'
-import { formatDateTime, formatWeightKgNumber } from '@/lib/utils'
+import { cn, formatDateTime, formatWeightKgNumber } from '@/lib/utils'
 import { createVisitor, deleteVisitor, listVisitors, updateVisitor } from '@/services/visitors'
-import { listVisitIdsForVisitor, listVisitVisitors } from '@/services/visitVisitors'
+import {
+  linkVisitorToVisit,
+  listVisitIdsForVisitor,
+  listVisitVisitors,
+} from '@/services/visitVisitors'
 import { getVisit, listVisits } from '@/services/visits'
 import type { Visit, VisitVisitor, Visitor, VisitorFormVariant } from '@/types'
 import { Badge } from '@/components/ui/badge'
 
 type ViewMode = 'table' | 'cards' | 'company'
+type ExperienceKind = 'visitas' | 'eventos'
+
+const CRM_LAST_VISIT_KEY = 'crm-last-visita-id'
+const CRM_LAST_EVENT_KEY = 'crm-last-evento-id'
+
+function crmLastSelectedKey(kind: ExperienceKind) {
+  return kind === 'eventos' ? CRM_LAST_EVENT_KEY : CRM_LAST_VISIT_KEY
+}
+
+function readCrmLastSelected(kind: ExperienceKind): string {
+  return localStorage.getItem(crmLastSelectedKey(kind)) ?? ''
+}
+
+function writeCrmLastSelected(kind: ExperienceKind, id: string) {
+  if (!id || id === 'todos') {
+    localStorage.removeItem(crmLastSelectedKey(kind))
+    return
+  }
+  localStorage.setItem(crmLastSelectedKey(kind), id)
+}
+
+function matchesCrmExperienceKind(visit: Visit, kind: ExperienceKind) {
+  return kind === 'eventos' ? visit.eventKind === 'evento' : visit.eventKind !== 'evento'
+}
 
 export function VisitorsPage() {
   const { user, isAdmin, role, canWrite } = useAuth()
@@ -58,7 +86,19 @@ export function VisitorsPage() {
   const [visitors, setVisitors] = useState<Visitor[]>([])
   const [visits, setVisits] = useState<Visit[]>([])
   const [search, setSearch] = useState('')
-  const [visitFilter, setVisitFilter] = useState<string>('todos')
+  const [experienceKind, setExperienceKind] = useState<ExperienceKind>(() => {
+    const saved = localStorage.getItem('crm-experience-kind')
+    return saved === 'eventos' ? 'eventos' : 'visitas'
+  })
+  const [visitFilter, setVisitFilter] = useState<string>(() => {
+    const kind =
+      localStorage.getItem('crm-experience-kind') === 'eventos' ? 'eventos' : 'visitas'
+    return readCrmLastSelected(kind) || 'todos'
+  })
+  const lastByKindRef = useRef<Record<ExperienceKind, string>>({
+    visitas: readCrmLastSelected('visitas'),
+    eventos: readCrmLastSelected('eventos'),
+  })
   const [visitVisitorIds, setVisitVisitorIds] = useState<Set<string> | null>(null)
   const [visitRegistrationByVisitorId, setVisitRegistrationByVisitorId] = useState<Record<string, VisitVisitor>>({})
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
@@ -81,6 +121,60 @@ export function VisitorsPage() {
     setViewMode(mode)
     localStorage.setItem('visitors-view-mode', mode)
   }
+
+  const rememberSelection = (kind: ExperienceKind, id: string) => {
+    lastByKindRef.current[kind] = id === 'todos' ? '' : id
+    writeCrmLastSelected(kind, id)
+  }
+
+  const changeVisitFilter = (id: string) => {
+    setVisitFilter(id)
+    rememberSelection(experienceKind, id)
+  }
+
+  const changeExperienceKind = (kind: ExperienceKind) => {
+    if (kind === experienceKind) return
+
+    if (visitFilter && visitFilter !== 'todos') {
+      rememberSelection(experienceKind, visitFilter)
+    }
+
+    setExperienceKind(kind)
+    localStorage.setItem('crm-experience-kind', kind)
+
+    const remembered = lastByKindRef.current[kind] || readCrmLastSelected(kind)
+    const match = remembered
+      ? visits.find((visit) => visit.id === remembered && matchesCrmExperienceKind(visit, kind))
+      : undefined
+
+    setVisitFilter(match ? match.id : 'todos')
+  }
+
+  const filteredVisits = useMemo(
+    () => visits.filter((visit) => matchesCrmExperienceKind(visit, experienceKind)),
+    [visits, experienceKind],
+  )
+
+  // Se a lista carregar depois, reaplica a última seleção do tipo atual.
+  useEffect(() => {
+    if (visits.length === 0) return
+    if (visitFilter !== 'todos') {
+      const stillValid = visits.some(
+        (visit) => visit.id === visitFilter && matchesCrmExperienceKind(visit, experienceKind),
+      )
+      if (stillValid) return
+    }
+    const remembered = lastByKindRef.current[experienceKind] || readCrmLastSelected(experienceKind)
+    if (!remembered) {
+      if (visitFilter !== 'todos') setVisitFilter('todos')
+      return
+    }
+    const match = visits.find(
+      (visit) => visit.id === remembered && matchesCrmExperienceKind(visit, experienceKind),
+    )
+    if (match) setVisitFilter(match.id)
+    else if (visitFilter !== 'todos') setVisitFilter('todos')
+  }, [visits, experienceKind, visitFilter])
 
   const load = useCallback(async (options?: { showLoading?: boolean }) => {
     if (!user || !activeOrgId) return
@@ -307,8 +401,21 @@ export function VisitorsPage() {
         })
         toast.success('Visitante atualizado')
       } else {
-        await createVisitor(user.uid, activeOrgId, payload)
-        toast.success('Visitante criado')
+        const visitorId = await createVisitor(user.uid, activeOrgId, payload)
+        const shouldLink = visitFilter !== 'todos'
+        if (shouldLink) {
+          await linkVisitorToVisit(user.uid, visitFilter, visitorId)
+          setVisitVisitorIds((prev) => {
+            const next = new Set(prev ?? [])
+            next.add(visitorId)
+            return next
+          })
+        }
+        toast.success(
+          shouldLink
+            ? 'Visitante criado e vinculado à experiência'
+            : 'Visitante criado',
+        )
       }
       setOpen(false)
       await load()
@@ -337,58 +444,78 @@ export function VisitorsPage() {
     })
   }
 
+  const experienceNoun = experienceKind === 'eventos' ? 'evento' : 'visita'
+  const experienceNounPlural = experienceKind === 'eventos' ? 'eventos' : 'visitas'
+
   return (
-    <div>
+    <div className="animate-fade-in space-y-5">
       <PageHeader
         title="CRM"
-        description="Base de dados de todos os visitantes"
+        description={`${filtered.length} visitante${filtered.length === 1 ? '' : 's'} · ${experienceNounPlural}`}
         actions={
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-            <AppSelect
-              value={visitFilter}
-              onValueChange={setVisitFilter}
-              placeholder="Filtrar por visita"
-              emptyMessage="Nenhuma visita cadastrada ainda."
-              triggerClassName="sm:w-64"
-              leadingOption={{ value: 'todos', label: 'Todas as visitas' }}
-              options={visits.map((visit) => ({
-                value: visit.id,
-                label: visit.title,
-              }))}
-            />
-            {canWrite ? (
-              <>
-                <input
-                  ref={importInputRef}
-                  type="file"
-                  accept=".xlsx,.xls,.csv"
-                  className="hidden"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0]
-                    if (file) void handleImportFile(file)
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={importing}
-                  onClick={() => importInputRef.current?.click()}
-                >
-                  <Upload className="h-4 w-4" />
-                  {importing ? 'Importando...' : 'Importar Excel'}
-                </Button>
-                <Button onClick={openCreate}>
-                  <Plus className="h-4 w-4" />
-                  Novo visitante
-                </Button>
-              </>
-            ) : null}
-          </div>
+          canWrite ? (
+            <>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (file) void handleImportFile(file)
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={importing}
+                onClick={() => importInputRef.current?.click()}
+              >
+                <Upload className="h-4 w-4" />
+                {importing ? 'Importando...' : 'Importar'}
+              </Button>
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" />
+                Novo visitante
+              </Button>
+            </>
+          ) : undefined
         }
       />
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+      <div
+        className="flex h-10 w-fit items-center gap-1 rounded-lg border border-border/70 bg-muted/25 p-1"
+        role="tablist"
+        aria-label="Tipo de experiência"
+      >
+        <Button
+          type="button"
+          role="tab"
+          size="sm"
+          variant={experienceKind === 'visitas' ? 'secondary' : 'ghost'}
+          className={cn('h-8 gap-2', experienceKind === 'visitas' && 'shadow-sm')}
+          aria-selected={experienceKind === 'visitas'}
+          onClick={() => changeExperienceKind('visitas')}
+        >
+          <MapPin className="h-4 w-4" />
+          Visitas
+        </Button>
+        <Button
+          type="button"
+          role="tab"
+          size="sm"
+          variant={experienceKind === 'eventos' ? 'secondary' : 'ghost'}
+          className={cn('h-8 gap-2', experienceKind === 'eventos' && 'shadow-sm')}
+          aria-selected={experienceKind === 'eventos'}
+          onClick={() => changeExperienceKind('eventos')}
+        >
+          <CalendarRange className="h-4 w-4" />
+          Eventos
+        </Button>
+      </div>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative min-w-[12rem] max-w-md flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -399,9 +526,23 @@ export function VisitorsPage() {
               aria-label="Buscar visitantes"
             />
           </div>
-          <p className="shrink-0 text-sm text-muted-foreground">
-            {filtered.length} {filtered.length === 1 ? 'visitante' : 'visitantes'}
-          </p>
+          <AppSelect
+            value={visitFilter}
+            onValueChange={changeVisitFilter}
+            searchable
+            searchPlaceholder={`Buscar ${experienceNoun}…`}
+            placeholder={`Filtrar por ${experienceNoun}`}
+            emptyMessage={`Nenhum ${experienceNoun} cadastrado ainda.`}
+            triggerClassName="sm:w-64"
+            leadingOption={{
+              value: 'todos',
+              label: `Tod${experienceKind === 'eventos' ? 'os' : 'as'} ${experienceNounPlural}`,
+            }}
+            options={filteredVisits.map((visit) => ({
+              value: visit.id,
+              label: visit.title,
+            }))}
+          />
         </div>
         <div
           className="flex h-10 shrink-0 items-center gap-1 rounded-lg border border-border/70 bg-muted/25 p-1"
@@ -410,7 +551,7 @@ export function VisitorsPage() {
           {([
             { value: 'table', label: 'Tabela', icon: List },
             { value: 'cards', label: 'Cards', icon: LayoutGrid },
-            { value: 'company', label: 'Por empresa', icon: Columns3 },
+            { value: 'company', label: 'Empresa', icon: Columns3 },
           ] as const).map(({ value, label, icon: Icon }) => (
             <Button
               key={value}
@@ -770,7 +911,7 @@ export function VisitorsPage() {
                 <ul className="space-y-1 rounded-lg border p-3 text-sm">
                   {visitHistory.map((visit) => (
                     <li key={visit.id}>
-                      <Link to={`/visitas/${visit.id}`} className="text-primary hover:underline">
+                      <Link to={`/experiencias/${visit.id}`} className="text-primary hover:underline">
                         {visit.title}
                       </Link>
                     </li>

@@ -212,6 +212,8 @@ export const quickVisitorSchema = z.object({
   name: z.string().min(2, 'Nome obrigatório'),
   document: z.string().min(3, 'Documento obrigatório'),
   company: z.string().optional(),
+  email: z.email('E-mail inválido'),
+  phone: z.string().min(8, 'WhatsApp/celular obrigatório'),
 })
 
 export const activitySchema = z.object({

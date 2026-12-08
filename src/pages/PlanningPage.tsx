@@ -52,7 +52,7 @@ import { formatDateShort } from '@/lib/utils'
 import { calculateVisitProgress } from '@/lib/utils'
 import { listVisits, syncVisitProgress } from '@/services/visits'
 import { createTask, deleteTask, listTasks, updateTask } from '@/services/tasks'
-import { notifyVisitStakeholders } from '@/services/notifications'
+import { notifyAssignees, notifyVisitStakeholders } from '@/services/notifications'
 import { getUsersByIds } from '@/services/users'
 import type { Task, TaskStatus, UserProfile, Visit } from '@/types'
 
@@ -428,6 +428,31 @@ export function PlanningPage() {
     })
   }
 
+  const notifyTaskAssignee = async (
+    taskId: string,
+    taskTitle: string,
+    assigneeId: string | undefined,
+    previousAssigneeId?: string,
+  ) => {
+    if (!assigneeId || assigneeId === previousAssigneeId) return
+    try {
+      await notifyAssignees({
+        recipientIds: [assigneeId],
+        type: 'task_assigned',
+        title: 'Você foi atribuído como responsável',
+        body: `"${taskTitle}"${selectedVisit ? ` em ${selectedVisit.title}` : ''}`,
+        visitId,
+        entityId: taskId,
+        href: `/planejamento?visita=${visitId}`,
+        actorId: user?.uid,
+        actorName: profile?.name,
+        dedupeKeyPrefix: `task-assigned:${taskId}:${Date.now()}`,
+      })
+    } catch (error) {
+      console.warn('Failed to notify task assignee', error)
+    }
+  }
+
   const onSubmit = form.handleSubmit(async (values) => {
     if (!user || !visitId) return
     setSaving(true)
@@ -440,6 +465,12 @@ export function PlanningPage() {
           assigneeName: values.assigneeName || undefined,
           status: values.status,
         })
+        await notifyTaskAssignee(
+          editing.id,
+          values.title,
+          values.assigneeId || undefined,
+          editing.assigneeId,
+        )
         toast.success('Tarefa atualizada')
       } else {
         const taskId = await createTask(user.uid, {
@@ -467,6 +498,7 @@ export function PlanningPage() {
             console.warn('Failed to send task_created notification', error)
           }
         }
+        await notifyTaskAssignee(taskId, values.title, values.assigneeId || undefined)
         toast.success('Tarefa criada')
       }
       setOpen(false)
