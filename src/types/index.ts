@@ -380,6 +380,14 @@ export interface Visitor extends SoftDeletable {
   updatedAt?: unknown
 }
 
+export type VisitVisitorRsvpStatus = 'pending' | 'confirmed' | 'declined'
+
+export type VisitVisitorWhatsAppStatus =
+  | 'sent'
+  | 'skipped_no_phone'
+  | 'skipped_no_provider'
+  | 'error'
+
 export interface VisitVisitor {
   id: string
   visitId: string
@@ -388,6 +396,14 @@ export interface VisitVisitor {
   registrationStatus?: CommunityRegistrationStatus
   registrationDate?: string
   registrationLinkId?: string
+  rsvpStatus?: VisitVisitorRsvpStatus
+  rsvpRespondedAt?: string
+  rsvpVia?: 'whatsapp' | 'portal'
+  whatsappSendStatus?: VisitVisitorWhatsAppStatus
+  whatsappSentAt?: string
+  whatsappMessageId?: string
+  whatsappError?: string
+  whatsappPhoneE164?: string
   createdAt?: unknown
 }
 
@@ -410,10 +426,19 @@ export interface Activity extends SoftDeletable {
   updatedAt?: unknown
 }
 
+export interface TaskChecklistItem {
+  id: string
+  text: string
+  done: boolean
+}
+
 export interface Task extends SoftDeletable {
   id: string
   visitId: string
   title: string
+  description?: string
+  checklist?: TaskChecklistItem[]
+  archived?: boolean
   status: TaskStatus
   order: number
   dueDate?: string

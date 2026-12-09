@@ -229,6 +229,7 @@ export const activitySchema = z.object({
 
 export const taskSchema = z.object({
   title: z.string().min(2, 'Título obrigatório'),
+  description: z.string().optional(),
   dueDate: z.string().optional(),
   assigneeName: z.string().optional(),
   assigneeId: z.string().optional(),

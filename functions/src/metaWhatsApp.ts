@@ -45,6 +45,8 @@ export interface MetaWaConfigStatus {
   apiVersion: string
   inviteTemplateName: string
   inviteTemplateLang: string
+  guestTemplateName: string
+  guestTemplateLang: string
   hint?: string
 }
 
@@ -62,6 +64,9 @@ export function getMetaWhatsAppConfigStatus(): MetaWaConfigStatus {
   const apiVersion = env('META_WA_API_VERSION') || 'v21.0'
   const inviteTemplateName = env('META_WA_INVITE_TEMPLATE_NAME') || 'convite_evento_cliente'
   const inviteTemplateLang = env('META_WA_INVITE_TEMPLATE_LANG') || 'pt_BR'
+  const guestTemplateName =
+    env('META_WA_GUEST_TEMPLATE_NAME') || 'convite_presenca_experiencia'
+  const guestTemplateLang = env('META_WA_GUEST_TEMPLATE_LANG') || 'pt_BR'
 
   const configured = hasPhoneNumberId && hasAccessToken
   const ready = configured
@@ -87,6 +92,8 @@ export function getMetaWhatsAppConfigStatus(): MetaWaConfigStatus {
     apiVersion,
     inviteTemplateName,
     inviteTemplateLang,
+    guestTemplateName,
+    guestTemplateLang,
     hint,
   }
 }

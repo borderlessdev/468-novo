@@ -19,10 +19,22 @@ function mapTask(id: string, data: Record<string, unknown>): Task {
   const phase = PHASES.includes(data.phase as PlaybookPhase)
     ? (data.phase as PlaybookPhase)
     : undefined
+  const rawChecklist = Array.isArray(data.checklist) ? data.checklist : []
+  const checklist = rawChecklist
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item, idx) => ({
+      id: item.id ? String(item.id) : `item-${idx}`,
+      text: String(item.text ?? '').trim(),
+      done: item.done === true,
+    }))
+    .filter((item) => item.text.length > 0)
   return {
     id,
     visitId: String(data.visitId ?? ''),
     title: String(data.title ?? ''),
+    description: data.description ? String(data.description) : undefined,
+    checklist: checklist.length > 0 ? checklist : undefined,
+    archived: data.archived === true,
     status: (data.status as TaskStatus) ?? 'backlog',
     order: Number(data.order ?? 0),
     dueDate: data.dueDate ? String(data.dueDate) : undefined,
@@ -110,6 +122,9 @@ export async function createTask(
   const ref = await addDoc(col, {
     visitId: data.visitId,
     title: data.title,
+    description: data.description ?? null,
+    checklist: data.checklist && data.checklist.length > 0 ? data.checklist : [],
+    archived: data.archived === true,
     status: data.status,
     order: data.order,
     dueDate: data.dueDate ?? null,

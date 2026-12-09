@@ -603,6 +603,10 @@ export {
   getMetaWhatsAppStatus,
   sendInviteWhatsApp,
 } from './inviteWhatsApp'
+export {
+  sendGuestInviteWhatsApp,
+  onVisitVisitorCreated,
+} from './guestWhatsApp'
 export { whatsappWebhook } from './whatsappWebhook'
 export { changeUserAccountType } from './changeAccountType'
 export { changeEmployeeCargo } from './changeEmployeeCargo'

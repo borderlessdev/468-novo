@@ -33,6 +33,28 @@ export async function listVisitVisitors(
           : undefined,
       registrationDate: data.registrationDate ? String(data.registrationDate) : undefined,
       registrationLinkId: data.registrationLinkId ? String(data.registrationLinkId) : undefined,
+      rsvpStatus:
+        data.rsvpStatus === 'pending' ||
+        data.rsvpStatus === 'confirmed' ||
+        data.rsvpStatus === 'declined'
+          ? data.rsvpStatus
+          : undefined,
+      rsvpRespondedAt: data.rsvpRespondedAt ? String(data.rsvpRespondedAt) : undefined,
+      rsvpVia:
+        data.rsvpVia === 'whatsapp' || data.rsvpVia === 'portal'
+          ? data.rsvpVia
+          : undefined,
+      whatsappSendStatus:
+        data.whatsappSendStatus === 'sent' ||
+        data.whatsappSendStatus === 'skipped_no_phone' ||
+        data.whatsappSendStatus === 'skipped_no_provider' ||
+        data.whatsappSendStatus === 'error'
+          ? data.whatsappSendStatus
+          : undefined,
+      whatsappSentAt: data.whatsappSentAt ? String(data.whatsappSentAt) : undefined,
+      whatsappMessageId: data.whatsappMessageId ? String(data.whatsappMessageId) : undefined,
+      whatsappError: data.whatsappError ? String(data.whatsappError) : undefined,
+      whatsappPhoneE164: data.whatsappPhoneE164 ? String(data.whatsappPhoneE164) : undefined,
       createdAt: data.createdAt,
     }
   })

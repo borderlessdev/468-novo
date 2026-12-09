@@ -16,6 +16,7 @@ import {
   FileText,
   Link2,
   Mail,
+  MessageCircle,
   RefreshCcw,
   Sparkles,
   Star,
@@ -129,6 +130,10 @@ import {
   type GuestLinkSnapshot,
 } from '@/services/visitGuestLinks'
 import { reviewCommunityRegistration, sendCommunityConfirmationWhatsApp } from '@/services/communityRegistrations'
+import {
+  sendGuestInviteWhatsAppBulk,
+  sendGuestInviteWhatsAppSingle,
+} from '@/services/guestWhatsApp'
 import { averageRating, listFeedbacksForVisit } from '@/services/visitFeedbacks'
 import type {
   Activity,
@@ -142,6 +147,7 @@ import type {
   VisitDocument,
   VisitFeedback,
   VisitGuestLink,
+  VisitVisitor,
   Visitor,
 } from '@/types'
 
@@ -180,9 +186,9 @@ export function VisitDetailPage() {
   const [saving, setSaving] = useState(false)
   const [visit, setVisit] = useState<Visit | null>(null)
   const [linkedVisitors, setLinkedVisitors] = useState<Visitor[]>([])
-  const [visitVisitorLinks, setVisitVisitorLinks] = useState<
-    Array<{ id: string; visitorId: string }>
-  >([])
+  const [visitVisitorLinks, setVisitVisitorLinks] = useState<VisitVisitor[]>([])
+  const [sendingWaLinkId, setSendingWaLinkId] = useState<string | null>(null)
+  const [sendingWaBulk, setSendingWaBulk] = useState(false)
   const [allVisitors, setAllVisitors] = useState<Visitor[]>([])
   const [visitorsCatalogLoaded, setVisitorsCatalogLoaded] = useState(false)
   const [loadingVisitorsCatalog, setLoadingVisitorsCatalog] = useState(false)
@@ -307,7 +313,7 @@ export function VisitDetailPage() {
         toast.error('Não foi possível carregar visitantes vinculados')
       }
 
-      setVisitVisitorLinks(links.map((link) => ({ id: link.id, visitorId: link.visitorId })))
+      setVisitVisitorLinks(links)
       setLinkedVisitors(linked)
       setDocuments(docs)
       setPlaceholders(pendingDocs)
@@ -565,7 +571,16 @@ export function VisitDetailPage() {
       setVisitVisitorLinks((prev) =>
         prev.some((link) => link.visitorId === visitor.id)
           ? prev
-          : [...prev, { id: linkId, visitorId: visitor.id }],
+          : [
+              ...prev,
+              {
+                id: linkId,
+                visitId: id,
+                visitorId: visitor.id,
+                ownerId: user.uid,
+                rsvpStatus: 'pending',
+              },
+            ],
       )
       setLinkedVisitors((prev) =>
         prev.some((item) => item.id === visitor.id) ? prev : [...prev, visitor],
@@ -612,7 +627,16 @@ export function VisitDetailPage() {
         setVisitVisitorLinks((prev) =>
           prev.some((item) => item.visitorId === visitor.id)
             ? prev
-            : [...prev, { id: linkId, visitorId: visitor.id }],
+            : [
+                ...prev,
+                {
+                  id: linkId,
+                  visitId: id,
+                  visitorId: visitor.id,
+                  ownerId: user.uid,
+                  rsvpStatus: 'pending',
+                },
+              ],
         )
         setLinkedVisitors((prev) =>
           prev.some((item) => item.id === visitor.id) ? prev : [...prev, visitor],
@@ -649,6 +673,59 @@ export function VisitDetailPage() {
     }
   }
 
+  const visitVisitorLinkByVisitorId = useMemo(() => {
+    const map = new Map<string, VisitVisitor>()
+    visitVisitorLinks.forEach((link) => map.set(link.visitorId, link))
+    return map
+  }, [visitVisitorLinks])
+
+  const handleSendVisitorWhatsApp = async (link: VisitVisitor) => {
+    setSendingWaLinkId(link.id)
+    try {
+      const res = await sendGuestInviteWhatsAppSingle(link.id)
+      if (res.status === 'sent') {
+        toast.success('Convite enviado por WhatsApp')
+      } else if (res.status === 'skipped_no_phone') {
+        toast.warning('Visitante sem número de WhatsApp/telefone cadastrado')
+      } else if (res.status === 'skipped_no_provider') {
+        toast.warning(res.detail || 'WhatsApp Business (Meta) ainda não configurado')
+      } else {
+        toast.error(res.detail || 'Não foi possível enviar o WhatsApp')
+      }
+      await load()
+    } catch (error) {
+      console.error(error)
+      toast.error(error instanceof Error ? error.message : 'Falha ao enviar WhatsApp')
+    } finally {
+      setSendingWaLinkId(null)
+    }
+  }
+
+  const handleSendAllPendingWhatsApp = async () => {
+    if (!id) return
+    setSendingWaBulk(true)
+    try {
+      const res = await sendGuestInviteWhatsAppBulk(id, true)
+      if (res.sent > 0) {
+        toast.success(
+          `${res.sent} convite${res.sent > 1 ? 's' : ''} enviado${res.sent > 1 ? 's' : ''} por WhatsApp${res.skippedNoPhone ? ` · ${res.skippedNoPhone} sem telefone` : ''}`,
+        )
+      } else if (res.skippedNoProvider > 0) {
+        toast.warning('WhatsApp Business (Meta) ainda não configurado nas Functions')
+      } else if (res.skippedNoPhone > 0) {
+        toast.warning(`${res.skippedNoPhone} visitante(s) sem telefone/WhatsApp cadastrado`)
+      } else {
+        toast.info('Nenhum visitante pendente para envio')
+      }
+      await load()
+    } catch (error) {
+      console.error(error)
+      toast.error(error instanceof Error ? error.message : 'Falha ao enviar convites WhatsApp')
+    } finally {
+      setSendingWaBulk(false)
+    }
+  }
+
   const activeLinkByVisitorId = useMemo(() => {
     const map = new Map<string, VisitGuestLink>()
     guestLinks.forEach((link) => {
@@ -679,15 +756,20 @@ export function VisitDetailPage() {
     const total = linkedVisitors.length
     const rows = linkedVisitors.map((visitor) => {
       const link = activeLinkByVisitorId.get(visitor.id)
+      const vvLink = visitVisitorLinkByVisitorId.get(visitor.id)
       const draftWhatsapp = link?.visitorDraft?.whatsapp?.trim()
       const lgpdConsent =
         link?.visitorDraft?.lgpdConsent === true || visitor.lgpdConsent === true
       const lgpdConsentAt =
         link?.visitorDraft?.lgpdConsentAt || visitor.lgpdConsentAt
+      const status =
+        vvLink?.rsvpStatus === 'confirmed' || vvLink?.rsvpStatus === 'declined'
+          ? vvLink.rsvpStatus
+          : (link?.confirmationStatus ?? ('pending' as const))
       return {
         visitor,
         link,
-        status: link?.confirmationStatus ?? ('pending' as const),
+        status,
         whatsapp: draftWhatsapp || visitor.whatsapp?.trim() || '',
         lgpdConsent,
         lgpdConsentAt,
@@ -697,7 +779,7 @@ export function VisitDetailPage() {
     const declined = rows.filter((row) => row.status === 'declined')
     const pending = rows.filter((row) => row.status === 'pending')
     return { total, confirmed, declined, pending, rows }
-  }, [linkedVisitors, activeLinkByVisitorId])
+  }, [linkedVisitors, activeLinkByVisitorId, visitVisitorLinkByVisitorId])
 
   const buildSnapshot = useCallback(
     (visitor: Visitor): GuestLinkSnapshot | null => {
@@ -1846,6 +1928,18 @@ export function VisitDetailPage() {
                       <Upload className="h-4 w-4" />
                       {importingVisitors ? 'Importando...' : 'Importar Excel'}
                     </Button>
+                    {linkedVisitors.length > 0 ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={sendingWaBulk}
+                        onClick={() => void handleSendAllPendingWhatsApp()}
+                      >
+                        <MessageCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                        {sendingWaBulk ? 'Enviando...' : 'Enviar convites WhatsApp'}
+                      </Button>
+                    ) : null}
                   </div>
                   <Input
                     placeholder="Buscar visitante para vincular"
@@ -1889,28 +1983,81 @@ export function VisitDetailPage() {
                 </p>
               ) : (
                 <ul className="space-y-2">
-                  {linkedVisitors.map((visitor) => (
-                    <li
-                      key={visitor.id}
-                      className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm"
-                    >
-                      <div>
-                        <p className="font-medium">{visitor.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {visitor.company || visitor.document}
-                        </p>
-                      </div>
-                      {canEditVisitorsModule ? (
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => void handleUnlinkVisitor(visitor.id)}
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
-                      ) : null}
-                    </li>
-                  ))}
+                  {linkedVisitors.map((visitor) => {
+                    const vvLink = visitVisitorLinkByVisitorId.get(visitor.id)
+                    const rsvp = vvLink?.rsvpStatus ?? 'pending'
+                    const waStatus = vvLink?.whatsappSendStatus
+                    const sendingThis = Boolean(vvLink && sendingWaLinkId === vvLink.id)
+
+                    return (
+                      <li
+                        key={visitor.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-medium">{visitor.name}</p>
+                            {rsvp === 'confirmed' ? (
+                              <Badge className="bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400">
+                                Confirmado
+                              </Badge>
+                            ) : rsvp === 'declined' ? (
+                              <Badge variant="destructive">Não vai</Badge>
+                            ) : (
+                              <Badge variant="secondary">Pendente</Badge>
+                            )}
+                            {waStatus === 'sent' ? (
+                              <span className="text-[11px] text-muted-foreground">
+                                WhatsApp enviado
+                              </span>
+                            ) : waStatus === 'skipped_no_phone' ? (
+                              <span className="text-[11px] text-amber-600 dark:text-amber-400">
+                                Sem telefone
+                              </span>
+                            ) : waStatus === 'error' ? (
+                              <span
+                                className="text-[11px] text-destructive"
+                                title={vvLink?.whatsappError}
+                              >
+                                Erro no WhatsApp
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {visitor.company || visitor.document}
+                          </p>
+                        </div>
+                        {canEditVisitorsModule ? (
+                          <div className="flex items-center gap-1">
+                            {vvLink ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-8 gap-1.5 px-2.5 text-xs"
+                                disabled={sendingThis || sendingWaBulk}
+                                onClick={() => void handleSendVisitorWhatsApp(vvLink)}
+                              >
+                                <MessageCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                                {sendingThis
+                                  ? 'Enviando...'
+                                  : waStatus === 'sent'
+                                    ? 'Reenviar'
+                                    : 'WhatsApp'}
+                              </Button>
+                            ) : null}
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              onClick={() => void handleUnlinkVisitor(visitor.id)}
+                            >
+                              <X className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        ) : null}
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
             </CardContent>
