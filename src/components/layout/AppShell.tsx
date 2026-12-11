@@ -14,8 +14,21 @@ export function AppShell() {
   const { user, role, isPlatformAdmin, isClient, profile } = useAuth()
   const { activeOrgId, isOrgAdmin } = useOrg()
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar-collapsed') === 'true')
   const [refreshKey, setRefreshKey] = useState(0)
+
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev
+      localStorage.setItem('sidebar-collapsed', String(next))
+      return next
+    })
+  }
+
+  const expandSidebar = () => {
+    setCollapsed(false)
+    localStorage.setItem('sidebar-collapsed', 'false')
+  }
 
   useEffect(() => {
     if (!user || !activeOrgId || isClient) return
@@ -35,8 +48,8 @@ export function AppShell() {
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
           collapsed={collapsed}
-          onToggleCollapse={() => setCollapsed((prev) => !prev)}
-          onExpand={() => setCollapsed(false)}
+          onToggleCollapse={toggleCollapsed}
+          onExpand={expandSidebar}
           role={role}
           isAdmin={isPlatformAdmin}
           isOrgAdmin={isOrgAdmin}

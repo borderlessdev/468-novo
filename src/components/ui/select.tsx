@@ -105,13 +105,14 @@ export const SelectContent = React.forwardRef<
           ref={ref}
           className={cn(
             'relative z-50 max-h-72 min-w-[8rem] overflow-hidden rounded-lg border bg-card text-card-foreground shadow-md',
-            position === 'popper' && 'data-[side=bottom]:translate-y-1',
+            position === 'popper' &&
+              'w-[var(--radix-select-trigger-width)] data-[side=bottom]:translate-y-1',
             className,
           )}
           position={position}
           {...props}
         >
-          <SelectPrimitive.Viewport className="p-1">{content}</SelectPrimitive.Viewport>
+          <SelectPrimitive.Viewport className="w-full p-1">{content}</SelectPrimitive.Viewport>
         </SelectPrimitive.Content>
       </SelectPrimitive.Portal>
     )

@@ -72,12 +72,12 @@ export const DEFAULT_CHECKLIST = [
   'Confirmar agenda com stakeholders',
 ] as const
 
-/** Navegação exclusiva do perfil cliente. Ícones já usados na sidebar. */
+/** Navegação exclusiva do perfil cliente. Ícones e estrutura iguais à sidebar padrão. */
 export const CLIENT_NAV_GROUPS = [
   {
-    label: null,
+    label: 'Menu',
     items: [
-      { to: '/orcamento', label: 'Orçamento', icon: 'DollarSign' },
+      { to: '/orcamento', label: 'Orçamento', icon: 'Receipt' },
       { to: '/planejamento', label: 'Planejamento', icon: 'ListTodo' },
     ],
   },
@@ -121,3 +121,22 @@ export const NAV_GROUPS = [
 /** Lista plana (compat / filtros). */
 export const NAV_ITEMS = NAV_GROUPS.flatMap((group) => [...group.items])
 export const CLIENT_NAV_ITEMS = CLIENT_NAV_GROUPS.flatMap((group) => [...group.items])
+
+/** Setores padrão para o dropdown "Setor" em convites de cliente. */
+export const CLIENT_INVITE_SECTORS = [
+  'Comercial',
+  'Comunicação',
+  'Diretoria',
+  'Eventos',
+  'Financeiro',
+  'Institucional',
+  'Jurídico',
+  'Marketing',
+  'Operações',
+  'Relações Institucionais',
+  'RH / Pessoas',
+  'Suprimentos',
+  'Sustentabilidade',
+  'TI',
+  'Outro',
+] as const

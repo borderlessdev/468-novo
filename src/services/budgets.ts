@@ -14,6 +14,7 @@ import { db, functions } from '@/lib/firebase'
 import type {
   Budget,
   BudgetDecision,
+  BudgetEmailConfirmationStatus,
   BudgetIntegrationStatus,
   BudgetItem,
   BudgetStatus,
@@ -35,6 +36,31 @@ const callReviseBudgetItem = httpsCallable<
   { ok: boolean; lineAmount: number }
 >(functions, 'reviseBudgetItem')
 
+export interface BudgetEmailConfirmationPreview {
+  budgetItemId: string
+  orgName: string
+  orgLogoUrl?: string
+  visitTitle: string
+  clientName: string
+  description: string
+  quantity: number
+  unitAmount: number
+  lineAmount: number
+  siteApprovedAt?: string
+  emailConfirmationStatus: BudgetEmailConfirmationStatus
+  emailConfirmedAt?: string
+}
+
+const callGetBudgetEmailConfirmation = httpsCallable<
+  { token: string },
+  BudgetEmailConfirmationPreview
+>(functions, 'getBudgetEmailConfirmation')
+
+const callConfirmBudgetItemEmail = httpsCallable<
+  { token: string },
+  { ok: boolean; emailConfirmedAt: string }
+>(functions, 'confirmBudgetItemEmail')
+
 function asStatus(value: unknown): BudgetStatus {
   return value === 'published' ? 'published' : 'draft'
 }
@@ -47,6 +73,11 @@ function asDecision(value: unknown): BudgetDecision {
 function asIntegration(value: unknown): BudgetIntegrationStatus {
   if (value === 'pending' || value === 'created' || value === 'failed') return value
   return 'none'
+}
+
+function asEmailConfirmationStatus(value: unknown): BudgetEmailConfirmationStatus | undefined {
+  if (value === 'pending' || value === 'confirmed') return value
+  return undefined
 }
 
 export function computeLineAmount(quantity: number, unitAmount: number): number {
@@ -83,6 +114,8 @@ function mapItem(id: string, data: Record<string, unknown>): BudgetItem {
     decision: asDecision(data.decision),
     decidedBy: data.decidedBy ? String(data.decidedBy) : undefined,
     decidedAt: data.decidedAt ? String(data.decidedAt) : undefined,
+    emailConfirmationStatus: asEmailConfirmationStatus(data.emailConfirmationStatus),
+    emailConfirmedAt: data.emailConfirmedAt ? String(data.emailConfirmedAt) : undefined,
     changeRequestNote: data.changeRequestNote ? String(data.changeRequestNote) : undefined,
     financeItemId: data.financeItemId ? String(data.financeItemId) : undefined,
     integrationStatus: asIntegration(data.integrationStatus),
@@ -259,5 +292,31 @@ export async function reviseBudgetItem(
     await callReviseBudgetItem({ budgetItemId, ...input })
   } catch (error) {
     throw new Error(error instanceof Error ? error.message : 'Não foi possível atualizar o item')
+  }
+}
+
+export async function getBudgetEmailConfirmation(
+  token: string,
+): Promise<BudgetEmailConfirmationPreview> {
+  try {
+    const { data } = await callGetBudgetEmailConfirmation({ token })
+    return data
+  } catch (error) {
+    throw new Error(
+      error instanceof Error ? error.message : 'Link de confirmação indisponível ou expirado.',
+    )
+  }
+}
+
+export async function confirmBudgetItemEmail(
+  token: string,
+): Promise<{ ok: boolean; emailConfirmedAt: string }> {
+  try {
+    const { data } = await callConfirmBudgetItemEmail({ token })
+    return data
+  } catch (error) {
+    throw new Error(
+      error instanceof Error ? error.message : 'Não foi possível confirmar o orçamento.',
+    )
   }
 }

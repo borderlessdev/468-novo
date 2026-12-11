@@ -3,7 +3,9 @@ import { Copy, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { AppSelect } from '@/components/shared/AppSelect'
 import { Input } from '@/components/ui/input'
+import { CLIENT_INVITE_SECTORS } from '@/lib/constants'
 import { Label } from '@/components/ui/label'
 import {
   createInvite,
@@ -202,11 +204,17 @@ export function ClientInviteCard({
           </div>
           <div className="space-y-2">
             <Label htmlFor="client-invite-department">Setor (opcional)</Label>
-            <Input
+            <AppSelect
               id="client-invite-department"
-              value={department}
-              onChange={(event) => setDepartment(event.target.value)}
-              placeholder="Comercial, Eventos..."
+              value={department || '_none'}
+              onValueChange={(val) => setDepartment(val === '_none' ? '' : val)}
+              placeholder="Selecione o setor"
+              leadingOption={{ value: '_none', label: 'Não informar' }}
+              contentClassName="max-h-64"
+              options={CLIENT_INVITE_SECTORS.map((sector) => ({
+                value: sector,
+                label: sector,
+              }))}
             />
           </div>
           <Button

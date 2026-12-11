@@ -336,11 +336,14 @@ export async function removeOrganizationMember(
 export async function updateOrganizationMember(
   orgId: string,
   uid: string,
-  data: Partial<Pick<OrganizationMember, 'name' | 'orgRole'>>,
+  data: Partial<Pick<OrganizationMember, 'name' | 'orgRole' | 'department'>>,
 ): Promise<void> {
   const payload: Record<string, unknown> = {}
   if (data.name !== undefined) payload.name = data.name.trim()
   if (data.orgRole !== undefined) payload.orgRole = data.orgRole
+  if (data.department !== undefined) {
+    payload.department = data.department.trim() || null
+  }
   if (Object.keys(payload).length === 0) return
   await updateDoc(doc(membersCol, organizationMemberId(orgId, uid)), payload)
 }

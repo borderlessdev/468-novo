@@ -585,6 +585,8 @@ export type BudgetDecision = 'pending' | 'approved' | 'rejected' | 'changes_requ
 
 export type BudgetIntegrationStatus = 'none' | 'pending' | 'created' | 'failed'
 
+export type BudgetEmailConfirmationStatus = 'pending' | 'confirmed'
+
 export interface Budget {
   id: string
   orgId: string
@@ -613,6 +615,9 @@ export interface BudgetItem {
   decision: BudgetDecision
   decidedBy?: string
   decidedAt?: string
+  /** 2ª confirmação do cliente via link enviado por e-mail. */
+  emailConfirmationStatus?: BudgetEmailConfirmationStatus
+  emailConfirmedAt?: string
   /** Pedido do cliente ao solicitar mudanças nesta linha. */
   changeRequestNote?: string
   financeItemId?: string

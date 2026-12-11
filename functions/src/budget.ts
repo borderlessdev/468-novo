@@ -4,6 +4,8 @@
  * A criação do lançamento acontece depois da decisão, com id fixo, para falha não apagar
  * a decisão nem duplicar o documento.
  */
+import { randomBytes } from 'crypto'
+import { logger } from 'firebase-functions'
 import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { callerIsPlatformAdmin } from './platformAdmin'
@@ -31,14 +33,57 @@ function formatMoney(value: number): string {
   return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
+interface StaffRecipient {
+  uid: string
+  name: string
+  email: string
+}
+
+async function collectBudgetStaffRecipients(
+  orgId: string,
+  budgetCreatedBy: string,
+  excludeUid: string,
+): Promise<StaffRecipient[]> {
+  const uidSet = new Set<string>()
+  if (budgetCreatedBy && budgetCreatedBy !== excludeUid) {
+    uidSet.add(budgetCreatedBy)
+  }
+  if (orgId) {
+    const adminsSnap = await db
+      .collection('organizationMembers')
+      .where('orgId', '==', orgId)
+      .where('orgRole', '==', 'org_admin')
+      .get()
+    for (const docSnap of adminsSnap.docs) {
+      const memberUid = String(docSnap.get('uid') ?? '').trim()
+      if (memberUid && memberUid !== excludeUid) {
+        uidSet.add(memberUid)
+      }
+    }
+  }
+  const uids = [...uidSet]
+  if (uids.length === 0) return []
+  const userSnaps = await Promise.all(uids.map((id) => db.collection('users').doc(id).get()))
+  return uids.map((id, idx) => {
+    const snap = userSnaps[idx]
+    return {
+      uid: id,
+      name: String(snap?.get('name') ?? '').trim() || 'Equipe',
+      email: String(snap?.get('email') ?? '').trim(),
+    }
+  })
+}
+
 /**
- * Comprovante para o cliente + aviso para quem criou o orçamento.
- * Falha de e-mail não reverte a decisão (caller deve .catch).
+ * Comprovante para o cliente + aviso (e-mail + notificação in-app) para o criador do orçamento e admins da empresa.
  */
-async function sendBudgetDecisionEmails(input: {
+async function notifyBudgetDecision(input: {
+  orgId: string
   budgetItemId: string
   decision: BudgetDecision
+  decidedAt: string
   note?: string
+  emailConfirmToken?: string
   clientUid: string
   budgetCreatedBy: string
   visitId: string
@@ -48,11 +93,9 @@ async function sendBudgetDecisionEmails(input: {
   unitAmount: number
   lineAmount: number
 }): Promise<void> {
-  const [clientSnap, creatorSnap] = await Promise.all([
+  const [clientSnap, staffRecipients] = await Promise.all([
     db.collection('users').doc(input.clientUid).get(),
-    input.budgetCreatedBy && input.budgetCreatedBy !== input.clientUid
-      ? db.collection('users').doc(input.budgetCreatedBy).get()
-      : Promise.resolve(null),
+    collectBudgetStaffRecipients(input.orgId, input.budgetCreatedBy, input.clientUid),
   ])
 
   const clientEmail = String(clientSnap.get('email') ?? '').trim()
@@ -64,10 +107,55 @@ async function sendBudgetDecisionEmails(input: {
     '',
   )
   const orcamentoUrl = `${origin}/orcamento`
+  const confirmUrl = input.emailConfirmToken
+    ? `${origin}/confirmar-orcamento/${encodeURIComponent(input.emailConfirmToken)}`
+    : orcamentoUrl
   const noteLine =
     input.decision === 'changes_requested' && input.note
       ? `\nPedido de mudança: ${input.note}`
       : ''
+
+  // 1) Notificação in-app (sino / /notificacoes) para criador + admins da empresa
+  const notifTitle =
+    input.decision === 'changes_requested'
+      ? 'Cliente solicitou mudanças no orçamento'
+      : input.decision === 'approved'
+        ? 'Cliente aprovou item pelo site (aguardando e-mail)'
+        : 'Cliente rejeitou item do orçamento'
+  const notifBody =
+    input.decision === 'changes_requested' && input.note
+      ? `${clientName} · ${input.visitTitle} — ${input.description}. Pedido: ${input.note}`
+      : input.decision === 'approved'
+        ? `${clientName} · ${input.visitTitle} — ${input.description} (${amount}). 1ª confirmação pelo site concluída; aguardando confirmação por e-mail.`
+        : `${clientName} · ${input.visitTitle} — ${input.description} (${amount}).`
+
+  await Promise.all(
+    staffRecipients.map((staff) =>
+      db
+        .collection('notifications')
+        .add({
+          recipientId: staff.uid,
+          type: 'finance_approval',
+          title: notifTitle,
+          body: notifBody,
+          visitId: input.visitId,
+          entityId: input.budgetItemId,
+          href: '/orcamento',
+          read: false,
+          actorId: input.clientUid,
+          actorName: clientName,
+          dedupeKey: `budget-decision:${input.budgetItemId}:${input.decision}:${input.decidedAt}:${staff.uid}`,
+          createdAt: FieldValue.serverTimestamp(),
+        })
+        .catch((error) => {
+          logger.error('Falha ao gravar notificação de decisão de orçamento', {
+            recipientId: staff.uid,
+            budgetItemId: input.budgetItemId,
+            error: error instanceof Error ? error.message : String(error),
+          })
+        }),
+    ),
+  )
 
   const detailText = [
     `Visita: ${input.visitTitle}`,
@@ -81,19 +169,19 @@ async function sendBudgetDecisionEmails(input: {
   if (clientEmail) {
     const subject =
       input.decision === 'approved'
-        ? `Confirmação do orçamento — ${input.visitTitle}`
+        ? `Confirme novamente o orçamento — ${input.visitTitle}`
         : `Atualização do orçamento — ${input.visitTitle}`
     const greeting = `Olá ${clientName},`
     const body =
       input.decision === 'approved'
-        ? `${greeting}\n\nRegistramos a confirmação do item abaixo no orçamento.\n\n${detailText}\n\nAcompanhe em: ${orcamentoUrl}`
+        ? `${greeting}\n\nRegistramos sua 1ª confirmação pelo site para o item abaixo. Para concluir a aprovação, confirme novamente pelo link:\n${confirmUrl}\n\n${detailText}\n\nAcompanhe também em: ${orcamentoUrl}`
         : `${greeting}\n\nSua decisão sobre o item abaixo foi registrada (${status}).\n\n${detailText}${noteLine}\n\nAcompanhe em: ${orcamentoUrl}`
     const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">
       <h2>${escapeEmailHtml(subject)}</h2>
       <p>${escapeEmailHtml(greeting)}</p>
       <p>${
         input.decision === 'approved'
-          ? 'Registramos a confirmação do item abaixo no orçamento.'
+          ? 'Registramos sua <strong>1ª confirmação pelo site</strong> para o item abaixo. Para concluir a aprovação, clique no botão para fazer a <strong>2ª confirmação por e-mail</strong>.'
           : `Sua decisão sobre o item abaixo foi registrada (${escapeEmailHtml(status)}).`
       }</p>
       <ul>
@@ -109,7 +197,12 @@ async function sendBudgetDecisionEmails(input: {
           ? `<p><strong>Pedido de mudança:</strong> ${escapeEmailHtml(input.note)}</p>`
           : ''
       }
-      <p><a href="${escapeEmailHtml(orcamentoUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none">Abrir orçamento</a></p>
+      ${
+        input.decision === 'approved'
+          ? `<p><a href="${escapeEmailHtml(confirmUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none;font-weight:600">Confirmar orçamento por e-mail</a></p>
+             <p style="font-size:12px;color:#555">Ou acompanhe o orçamento em <a href="${escapeEmailHtml(orcamentoUrl)}">${escapeEmailHtml(orcamentoUrl)}</a>.</p>`
+          : `<p><a href="${escapeEmailHtml(orcamentoUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none">Abrir orçamento</a></p>`
+      }
     </div>`
     await sendResendEmail({
       to: clientEmail,
@@ -119,19 +212,40 @@ async function sendBudgetDecisionEmails(input: {
       kind: 'budget_decision',
       createdBy: input.clientUid,
       visitId: input.visitId,
-      dedupeKey: `budget-decision:${input.budgetItemId}:${input.decision}:${clientEmail}`,
+      dedupeKey: `budget-decision:${input.budgetItemId}:${input.decision}:${input.decidedAt}:${clientEmail}`,
+    }).catch((error) => {
+      logger.error('Falha ao enviar e-mail de decisão ao cliente', {
+        to: clientEmail,
+        budgetItemId: input.budgetItemId,
+        error: error instanceof Error ? error.message : String(error),
+      })
     })
   }
 
-  const creatorEmail = creatorSnap ? String(creatorSnap.get('email') ?? '').trim() : ''
-  if (creatorEmail && creatorEmail.toLowerCase() !== clientEmail.toLowerCase()) {
-    const creatorName = String(creatorSnap?.get('name') ?? '').trim() || 'Equipe'
-    const subject = `Cliente ${status} item do orçamento — ${input.visitTitle}`
-    const text = `Olá ${creatorName},\n\n${clientName} registrou a decisão "${status}" no orçamento.\n\n${detailText}${noteLine}\n\nAbrir: ${orcamentoUrl}`
+  const emailed = new Set<string>(clientEmail ? [clientEmail.toLowerCase()] : [])
+  for (const staff of staffRecipients) {
+    if (!staff.email) continue
+    const normalized = staff.email.toLowerCase()
+    if (emailed.has(normalized)) continue
+    emailed.add(normalized)
+
+    const subject =
+      input.decision === 'approved'
+        ? `Cliente aprovou item pelo site — ${input.visitTitle}`
+        : `Cliente ${status} item do orçamento — ${input.visitTitle}`
+    const extraApprovedText =
+      input.decision === 'approved'
+        ? '\n\nEnviamos também um e-mail para o cliente realizar a 2ª confirmação.'
+        : ''
+    const text = `Olá ${staff.name},\n\n${clientName} registrou a decisão "${status}" no orçamento.${extraApprovedText}\n\n${detailText}${noteLine}\n\nAbrir: ${orcamentoUrl}`
     const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">
       <h2>${escapeEmailHtml(subject)}</h2>
-      <p>Olá ${escapeEmailHtml(creatorName)},</p>
-      <p><strong>${escapeEmailHtml(clientName)}</strong> registrou a decisão “${escapeEmailHtml(status)}” no orçamento.</p>
+      <p>Olá ${escapeEmailHtml(staff.name)},</p>
+      <p><strong>${escapeEmailHtml(clientName)}</strong> registrou a decisão “${escapeEmailHtml(status)}” no orçamento.${
+        input.decision === 'approved'
+          ? ' Enviamos um e-mail para o cliente fazer a <strong>2ª confirmação</strong>.'
+          : ''
+      }</p>
       <ul>
         <li><strong>Visita:</strong> ${escapeEmailHtml(input.visitTitle)}</li>
         <li><strong>Item:</strong> ${escapeEmailHtml(input.description)}</li>
@@ -145,14 +259,20 @@ async function sendBudgetDecisionEmails(input: {
       <p><a href="${escapeEmailHtml(orcamentoUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none">Abrir orçamento</a></p>
     </div>`
     await sendResendEmail({
-      to: creatorEmail,
+      to: staff.email,
       subject,
       text,
       html,
       kind: 'budget_decision',
       createdBy: input.clientUid,
       visitId: input.visitId,
-      dedupeKey: `budget-decision:${input.budgetItemId}:${input.decision}:${creatorEmail}`,
+      dedupeKey: `budget-decision:${input.budgetItemId}:${input.decision}:${input.decidedAt}:${staff.email}`,
+    }).catch((error) => {
+      logger.error('Falha ao enviar e-mail de decisão à equipe', {
+        to: staff.email,
+        budgetItemId: input.budgetItemId,
+        error: error instanceof Error ? error.message : String(error),
+      })
     })
   }
 }
@@ -337,6 +457,8 @@ export const decideBudgetItem = onCall({ cors: true, invoker: 'public' }, async 
   let budgetCreatedBy = ''
   let visitTitle = 'sua visita'
   const visitId = String(current.visitId ?? '')
+  const decidedAt = new Date().toISOString()
+  let emailConfirmToken: string | undefined
 
   if (wasPending) {
     const budgetSnap = await db.collection('budgets').doc(String(current.budgetId)).get()
@@ -353,6 +475,9 @@ export const decideBudgetItem = onCall({ cors: true, invoker: 'public' }, async 
     }
     budgetCreatedBy = String(budgetSnap.get('createdBy') ?? '')
     visitTitle = String(visitSnap.get('title') ?? '').trim() || visitTitle
+    if (decision === 'approved') {
+      emailConfirmToken = randomBytes(24).toString('hex')
+    }
 
     await db.runTransaction(async (transaction) => {
       const fresh = await transaction.get(itemRef)
@@ -364,9 +489,18 @@ export const decideBudgetItem = onCall({ cors: true, invoker: 'public' }, async 
       const patch: Record<string, unknown> = {
         decision,
         decidedBy: uid,
-        decidedAt: new Date().toISOString(),
+        decidedAt,
         integrationStatus: decision === 'approved' ? 'pending' : 'none',
         updatedAt: FieldValue.serverTimestamp(),
+      }
+      if (decision === 'approved' && emailConfirmToken) {
+        patch.emailConfirmationStatus = 'pending'
+        patch.emailConfirmToken = emailConfirmToken
+        patch.emailConfirmedAt = FieldValue.delete()
+      } else {
+        patch.emailConfirmationStatus = FieldValue.delete()
+        patch.emailConfirmToken = FieldValue.delete()
+        patch.emailConfirmedAt = FieldValue.delete()
       }
       if (decision === 'changes_requested') {
         patch.changeRequestNote = note
@@ -379,10 +513,13 @@ export const decideBudgetItem = onCall({ cors: true, invoker: 'public' }, async 
 
   const notifyIfFirstDecision = async () => {
     if (!wasPending) return
-    await sendBudgetDecisionEmails({
+    await notifyBudgetDecision({
+      orgId: String(current.orgId ?? ''),
       budgetItemId,
       decision,
+      decidedAt,
       note: decision === 'changes_requested' ? note : undefined,
+      emailConfirmToken,
       clientUid: uid,
       budgetCreatedBy,
       visitId,
@@ -391,7 +528,12 @@ export const decideBudgetItem = onCall({ cors: true, invoker: 'public' }, async 
       quantity: Number(current.quantity) || 0,
       unitAmount: Number(current.unitAmount) || 0,
       lineAmount: Number(current.lineAmount) || 0,
-    }).catch(() => undefined)
+    }).catch((error) => {
+      logger.error('Falha em notifyBudgetDecision', {
+        budgetItemId,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    })
   }
 
   if (decision === 'rejected' || decision === 'changes_requested') {
@@ -459,6 +601,7 @@ export const reviseBudgetItem = onCall({ cors: true, invoker: 'public' }, async 
   await assertOrgStaff(uid, orgId, request.auth.token as unknown as Record<string, unknown>)
 
   const amount = lineAmount(quantity, unitAmount)
+  const revisedAt = new Date().toISOString()
   await itemRef.update({
     description,
     quantity,
@@ -468,9 +611,365 @@ export const reviseBudgetItem = onCall({ cors: true, invoker: 'public' }, async 
     decidedBy: FieldValue.delete(),
     decidedAt: FieldValue.delete(),
     changeRequestNote: FieldValue.delete(),
+    emailConfirmationStatus: FieldValue.delete(),
+    emailConfirmedAt: FieldValue.delete(),
+    emailConfirmToken: FieldValue.delete(),
     integrationStatus: 'none',
     updatedAt: FieldValue.serverTimestamp(),
   })
 
+  const clientUserId = String(item.clientUserId ?? '').trim()
+  const visitId = String(item.visitId ?? '').trim()
+  if (clientUserId) {
+    await notifyBudgetRevision({
+      budgetItemId,
+      revisedAt,
+      clientUid: clientUserId,
+      actorUid: uid,
+      visitId,
+      description,
+      quantity,
+      unitAmount,
+      lineAmount: amount,
+    }).catch((error) => {
+      logger.error('Falha em notifyBudgetRevision', {
+        budgetItemId,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    })
+  }
+
   return { ok: true, lineAmount: amount }
 })
+
+/**
+ * Notifica o cliente (in-app + e-mail) quando a equipe envia uma revisão após pedido de mudança.
+ */
+async function notifyBudgetRevision(input: {
+  budgetItemId: string
+  revisedAt: string
+  clientUid: string
+  actorUid: string
+  visitId: string
+  description: string
+  quantity: number
+  unitAmount: number
+  lineAmount: number
+}): Promise<void> {
+  const [clientSnap, actorSnap, visitSnap] = await Promise.all([
+    db.collection('users').doc(input.clientUid).get(),
+    db.collection('users').doc(input.actorUid).get(),
+    input.visitId ? db.collection('visits').doc(input.visitId).get() : Promise.resolve(null),
+  ])
+
+  const clientEmail = String(clientSnap.get('email') ?? '').trim()
+  const clientName = String(clientSnap.get('name') ?? '').trim() || 'Cliente'
+  const actorName = String(actorSnap.get('name') ?? '').trim() || 'Equipe'
+  const visitTitle = String(visitSnap?.get('title') ?? '').trim() || 'Visita'
+  const amount = formatMoney(input.lineAmount)
+  const origin = (process.env.APP_ORIGIN?.trim() || 'https://app.promoverexperience.com.br').replace(
+    /\/+$/,
+    '',
+  )
+  const orcamentoUrl = `${origin}/orcamento`
+
+  // 1) Notificação in-app (sino / /notificacoes) para o cliente
+  await db
+    .collection('notifications')
+    .add({
+      recipientId: input.clientUid,
+      type: 'finance_approval',
+      title: 'Orçamento atualizado após seu pedido de mudança',
+      body: `${visitTitle} — ${input.description} (${amount}). Revise e responda o item.`,
+      visitId: input.visitId || undefined,
+      entityId: input.budgetItemId,
+      href: '/orcamento',
+      read: false,
+      actorId: input.actorUid,
+      actorName,
+      dedupeKey: `budget-revision:${input.budgetItemId}:${input.revisedAt}:${input.clientUid}`,
+      createdAt: FieldValue.serverTimestamp(),
+    })
+    .catch((error) => {
+      logger.error('Falha ao gravar notificação de revisão de orçamento', {
+        recipientId: input.clientUid,
+        budgetItemId: input.budgetItemId,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    })
+
+  // 2) E-mail via Resend para o cliente
+  if (!clientEmail) return
+
+  const subject = `Orçamento atualizado — ${visitTitle}`
+  const detailText = [
+    `Visita: ${visitTitle}`,
+    `Item: ${input.description}`,
+    `Quantidade: ${input.quantity}`,
+    `Valor unitário: ${formatMoney(input.unitAmount)}`,
+    `Total: ${amount}`,
+  ].join('\n')
+  const text = `Olá ${clientName},\n\n${actorName} atualizou o item do orçamento em resposta ao seu pedido de mudança.\n\n${detailText}\n\nAcesse para revisar e aprovar: ${orcamentoUrl}`
+  const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">
+    <h2>${escapeEmailHtml(subject)}</h2>
+    <p>Olá ${escapeEmailHtml(clientName)},</p>
+    <p><strong>${escapeEmailHtml(actorName)}</strong> atualizou o item do orçamento em resposta ao seu pedido de mudança.</p>
+    <ul>
+      <li><strong>Visita:</strong> ${escapeEmailHtml(visitTitle)}</li>
+      <li><strong>Item:</strong> ${escapeEmailHtml(input.description)}</li>
+      <li><strong>Quantidade:</strong> ${input.quantity}</li>
+      <li><strong>Valor unitário:</strong> ${escapeEmailHtml(formatMoney(input.unitAmount))}</li>
+      <li><strong>Total:</strong> ${escapeEmailHtml(amount)}</li>
+    </ul>
+    <p><a href="${escapeEmailHtml(orcamentoUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none">Abrir orçamento</a></p>
+  </div>`
+
+  await sendResendEmail({
+    to: clientEmail,
+    subject,
+    text,
+    html,
+    kind: 'budget_decision',
+    createdBy: input.actorUid,
+    visitId: input.visitId || undefined,
+    dedupeKey: `budget-revision:${input.budgetItemId}:${input.revisedAt}:${clientEmail}`,
+  }).catch((error) => {
+    logger.error('Falha ao enviar e-mail de revisão ao cliente', {
+      to: clientEmail,
+      budgetItemId: input.budgetItemId,
+      error: error instanceof Error ? error.message : String(error),
+    })
+  })
+}
+
+/**
+ * Consulta pública pelo token enviado por e-mail para exibir os detalhes na tela de 2ª confirmação.
+ */
+export const getBudgetEmailConfirmation = onCall({ cors: true, invoker: 'public' }, async (request) => {
+  const token = String(request.data?.token ?? '').trim()
+  if (!token || token.length < 16) {
+    throw new HttpsError('invalid-argument', 'Link de confirmação inválido.')
+  }
+
+  const snap = await db
+    .collection('budgetItems')
+    .where('emailConfirmToken', '==', token)
+    .limit(1)
+    .get()
+  if (snap.empty) {
+    throw new HttpsError('not-found', 'Link de confirmação não encontrado ou expirado.')
+  }
+
+  const docSnap = snap.docs[0]
+  const item = docSnap.data() ?? {}
+  if (item.decision !== 'approved') {
+    throw new HttpsError('failed-precondition', 'Este item não está aguardando confirmação por e-mail.')
+  }
+
+  const orgId = String(item.orgId ?? '')
+  const visitId = String(item.visitId ?? '')
+  const clientUserId = String(item.clientUserId ?? '')
+
+  const [orgSnap, visitSnap, clientSnap] = await Promise.all([
+    orgId ? db.collection('organizations').doc(orgId).get() : Promise.resolve(null),
+    visitId ? db.collection('visits').doc(visitId).get() : Promise.resolve(null),
+    clientUserId ? db.collection('users').doc(clientUserId).get() : Promise.resolve(null),
+  ])
+
+  return {
+    budgetItemId: docSnap.id,
+    orgName: String(orgSnap?.get('name') ?? '').trim() || 'Empresa',
+    orgLogoUrl: orgSnap?.get('logoUrl') ? String(orgSnap.get('logoUrl')) : undefined,
+    visitTitle: String(visitSnap?.get('title') ?? '').trim() || 'Visita',
+    clientName: String(clientSnap?.get('name') ?? '').trim() || 'Cliente',
+    description: String(item.description ?? ''),
+    quantity: Number(item.quantity ?? 0),
+    unitAmount: Number(item.unitAmount ?? 0),
+    lineAmount: Number(item.lineAmount ?? 0),
+    siteApprovedAt: item.decidedAt ? String(item.decidedAt) : undefined,
+    emailConfirmationStatus:
+      item.emailConfirmationStatus === 'confirmed' ? ('confirmed' as const) : ('pending' as const),
+    emailConfirmedAt: item.emailConfirmedAt ? String(item.emailConfirmedAt) : undefined,
+  }
+})
+
+/**
+ * 2ª confirmação do orçamento (via link no e-mail do cliente).
+ * Marca emailConfirmationStatus = 'confirmed' e notifica a empresa (in-app + e-mail).
+ */
+export const confirmBudgetItemEmail = onCall({ cors: true, invoker: 'public' }, async (request) => {
+  const token = String(request.data?.token ?? '').trim()
+  if (!token || token.length < 16) {
+    throw new HttpsError('invalid-argument', 'Link de confirmação inválido.')
+  }
+
+  const snap = await db
+    .collection('budgetItems')
+    .where('emailConfirmToken', '==', token)
+    .limit(1)
+    .get()
+  if (snap.empty) {
+    throw new HttpsError('not-found', 'Link de confirmação não encontrado ou expirado.')
+  }
+
+  const docSnap = snap.docs[0]
+  const itemRef = docSnap.ref
+  const now = new Date().toISOString()
+
+  let wasPendingEmail = false
+  let confirmedAt = now
+  let itemData: Record<string, unknown> = {}
+
+  await db.runTransaction(async (transaction) => {
+    const fresh = await transaction.get(itemRef)
+    if (!fresh.exists) {
+      throw new HttpsError('not-found', 'Item de orçamento não encontrado.')
+    }
+    const data = fresh.data() ?? {}
+    itemData = data
+    if (data.decision !== 'approved') {
+      throw new HttpsError('failed-precondition', 'Este item não está aprovado pelo site.')
+    }
+    if (data.emailConfirmationStatus === 'confirmed') {
+      confirmedAt = String(data.emailConfirmedAt ?? now)
+      return
+    }
+    wasPendingEmail = true
+    transaction.update(itemRef, {
+      emailConfirmationStatus: 'confirmed',
+      emailConfirmedAt: now,
+      updatedAt: FieldValue.serverTimestamp(),
+    })
+  })
+
+  if (wasPendingEmail) {
+    const orgId = String(itemData.orgId ?? '')
+    const budgetId = String(itemData.budgetId ?? '')
+    const visitId = String(itemData.visitId ?? '')
+    const clientUid = String(itemData.clientUserId ?? '')
+
+    const [budgetSnap, visitSnap] = await Promise.all([
+      budgetId ? db.collection('budgets').doc(budgetId).get() : Promise.resolve(null),
+      visitId ? db.collection('visits').doc(visitId).get() : Promise.resolve(null),
+    ])
+
+    await notifyBudgetEmailConfirmed({
+      orgId,
+      budgetItemId: docSnap.id,
+      confirmedAt,
+      clientUid,
+      budgetCreatedBy: String(budgetSnap?.get('createdBy') ?? ''),
+      visitId,
+      visitTitle: String(visitSnap?.get('title') ?? '').trim() || 'Visita',
+      description: String(itemData.description ?? ''),
+      quantity: Number(itemData.quantity ?? 0),
+      unitAmount: Number(itemData.unitAmount ?? 0),
+      lineAmount: Number(itemData.lineAmount ?? 0),
+    }).catch((error) => {
+      logger.error('Falha em notifyBudgetEmailConfirmed', {
+        budgetItemId: docSnap.id,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    })
+  }
+
+  return { ok: true, emailConfirmedAt: confirmedAt }
+})
+
+async function notifyBudgetEmailConfirmed(input: {
+  orgId: string
+  budgetItemId: string
+  confirmedAt: string
+  clientUid: string
+  budgetCreatedBy: string
+  visitId: string
+  visitTitle: string
+  description: string
+  quantity: number
+  unitAmount: number
+  lineAmount: number
+}): Promise<void> {
+  const [clientSnap, staffRecipients] = await Promise.all([
+    input.clientUid ? db.collection('users').doc(input.clientUid).get() : Promise.resolve(null),
+    collectBudgetStaffRecipients(input.orgId, input.budgetCreatedBy, input.clientUid),
+  ])
+
+  const clientName = String(clientSnap?.get('name') ?? '').trim() || 'Cliente'
+  const amount = formatMoney(input.lineAmount)
+  const origin = (process.env.APP_ORIGIN?.trim() || 'https://app.promoverexperience.com.br').replace(
+    /\/+$/,
+    '',
+  )
+  const orcamentoUrl = `${origin}/orcamento`
+
+  // 1) Notificação in-app para criador + admins da empresa
+  await Promise.all(
+    staffRecipients.map((staff) =>
+      db
+        .collection('notifications')
+        .add({
+          recipientId: staff.uid,
+          type: 'finance_approval',
+          title: 'Cliente confirmou orçamento por e-mail',
+          body: `${clientName} · ${input.visitTitle} — ${input.description} (${amount}). 1ª (site) e 2ª (e-mail) confirmações concluídas.`,
+          visitId: input.visitId || undefined,
+          entityId: input.budgetItemId,
+          href: '/orcamento',
+          read: false,
+          actorId: input.clientUid || undefined,
+          actorName: clientName,
+          dedupeKey: `budget-email-confirmed:${input.budgetItemId}:${input.confirmedAt}:${staff.uid}`,
+          createdAt: FieldValue.serverTimestamp(),
+        })
+        .catch((error) => {
+          logger.error('Falha ao gravar notificação de confirmação por e-mail', {
+            recipientId: staff.uid,
+            budgetItemId: input.budgetItemId,
+            error: error instanceof Error ? error.message : String(error),
+          })
+        }),
+    ),
+  )
+
+  // 2) E-mail para criador + admins da empresa
+  const emailed = new Set<string>()
+  for (const staff of staffRecipients) {
+    if (!staff.email) continue
+    const normalized = staff.email.toLowerCase()
+    if (emailed.has(normalized)) continue
+    emailed.add(normalized)
+
+    const subject = `Orçamento confirmado por e-mail — ${input.visitTitle}`
+    const text = `Olá ${staff.name},\n\n${clientName} concluiu a 2ª confirmação por e-mail do item do orçamento (1ª pelo site + 2ª pelo e-mail).\n\nVisita: ${input.visitTitle}\nItem: ${input.description}\nQuantidade: ${input.quantity}\nValor unitário: ${formatMoney(input.unitAmount)}\nTotal: ${amount}\n\nAbrir orçamento: ${orcamentoUrl}`
+    const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">
+      <h2>${escapeEmailHtml(subject)}</h2>
+      <p>Olá ${escapeEmailHtml(staff.name)},</p>
+      <p><strong>${escapeEmailHtml(clientName)}</strong> concluiu a <strong>2ª confirmação por e-mail</strong> do item do orçamento (site + e-mail confirmados).</p>
+      <ul>
+        <li><strong>Visita:</strong> ${escapeEmailHtml(input.visitTitle)}</li>
+        <li><strong>Item:</strong> ${escapeEmailHtml(input.description)}</li>
+        <li><strong>Quantidade:</strong> ${input.quantity}</li>
+        <li><strong>Valor unitário:</strong> ${escapeEmailHtml(formatMoney(input.unitAmount))}</li>
+        <li><strong>Total:</strong> ${escapeEmailHtml(amount)}</li>
+      </ul>
+      <p><a href="${escapeEmailHtml(orcamentoUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none">Abrir orçamento</a></p>
+    </div>`
+
+    await sendResendEmail({
+      to: staff.email,
+      subject,
+      text,
+      html,
+      kind: 'budget_decision',
+      createdBy: input.clientUid || staff.uid,
+      visitId: input.visitId || undefined,
+      dedupeKey: `budget-email-confirmed:${input.budgetItemId}:${input.confirmedAt}:${staff.email}`,
+    }).catch((error) => {
+      logger.error('Falha ao enviar e-mail de 2ª confirmação à equipe', {
+        to: staff.email,
+        budgetItemId: input.budgetItemId,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    })
+  }
+}

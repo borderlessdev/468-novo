@@ -14,6 +14,7 @@ import { RegisterPage } from '@/pages/RegisterPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { GuestPortalPage } from '@/pages/GuestPortalPage'
 import { CommunityConfirmationPage } from '@/pages/CommunityConfirmationPage'
+import { BudgetEmailConfirmPage } from '@/pages/BudgetEmailConfirmPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { OperationsPage } from '@/pages/OperationsPage'
 import { VisitDetailPage } from '@/pages/VisitDetailPage'
@@ -73,6 +74,7 @@ export default function App() {
 
           <Route path="/portal/:token" element={<GuestPortalPage />} />
           <Route path="/confirmar-presenca/:token" element={<CommunityConfirmationPage />} />
+          <Route path="/confirmar-orcamento/:token" element={<BudgetEmailConfirmPage />} />
           <Route
             path="/portal/:token/cracha"
             element={<GuestPortalPage mode="badge" />}

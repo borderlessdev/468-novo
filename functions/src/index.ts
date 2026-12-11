@@ -610,6 +610,12 @@ export {
 export { whatsappWebhook } from './whatsappWebhook'
 export { changeUserAccountType } from './changeAccountType'
 export { changeEmployeeCargo } from './changeEmployeeCargo'
-export { publishBudget, decideBudgetItem, reviseBudgetItem } from './budget'
+export {
+  publishBudget,
+  decideBudgetItem,
+  reviseBudgetItem,
+  getBudgetEmailConfirmation,
+  confirmBudgetItemEmail,
+} from './budget'
 export { dispatchNotificationEmail, sendVisitSummaryEmail } from './notificationEmail'
 export { sendDailyOperationalReminders } from './scheduledReminders'

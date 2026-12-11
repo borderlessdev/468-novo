@@ -22,13 +22,14 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { AppSelect } from '@/components/shared/AppSelect'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '@/contexts/AuthContext'
 import { useOrg } from '@/contexts/OrgContext'
 import { canManageOrgUsers } from '@/lib/access'
+import { CLIENT_INVITE_SECTORS } from '@/lib/constants'
 import { accountTypeLabel, resolveDisplayedAccountType } from '@/lib/accountType'
-import { EditMemberDialog } from '@/features/users/EditMemberDialog'
 import {
   cancelInvite,
   createInvite,
@@ -41,9 +42,10 @@ import {
   listOrganizationMembers,
   removeOrganizationMember,
   subscribeOrganizationMembers,
+  updateOrganizationMember,
 } from '@/services/organizations'
 import { getUsersByIds, listUsers } from '@/services/users'
-import { listVisits } from '@/services/visits'
+import { listVisits, updateVisit } from '@/services/visits'
 import type { Invite, OrganizationMember, UserProfile, Visit } from '@/types'
 
 function memberInitials(name: string): string {
@@ -96,6 +98,69 @@ export function ClientsPage() {
   const [lastInvite, setLastInvite] = useState<{ id: string; link: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [editTarget, setEditTarget] = useState<OrganizationMember | null>(null)
+  const [editDepartment, setEditDepartment] = useState('')
+  const [editVisitIds, setEditVisitIds] = useState<string[]>([])
+  const [savingEdit, setSavingEdit] = useState(false)
+
+  const openEditClient = (member: OrganizationMember) => {
+    setEditTarget(member)
+    setEditDepartment(member.department ?? '')
+    setEditVisitIds(
+      visits
+        .filter((v) => (v.clientUserIds ?? []).includes(member.uid))
+        .map((v) => v.id),
+    )
+  }
+
+  const toggleEditVisitId = (visitId: string) => {
+    setEditVisitIds((prev) =>
+      prev.includes(visitId) ? prev.filter((id) => id !== visitId) : [...prev, visitId],
+    )
+  }
+
+  const handleSaveEditClient = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!editTarget || !activeOrgId) return
+    setSavingEdit(true)
+    try {
+      const nextDept = editDepartment.trim()
+      if (nextDept !== (editTarget.department ?? '').trim()) {
+        await updateOrganizationMember(activeOrgId, editTarget.uid, {
+          department: nextDept,
+        })
+      }
+
+      const selectedSet = new Set(editVisitIds)
+      const visitUpdates = visits
+        .filter((visit) => {
+          const hadAccess = (visit.clientUserIds ?? []).includes(editTarget.uid)
+          const hasAccess = selectedSet.has(visit.id)
+          return hadAccess !== hasAccess
+        })
+        .map((visit) => {
+          const current = visit.clientUserIds ?? []
+          const next = selectedSet.has(visit.id)
+            ? Array.from(new Set([...current, editTarget.uid]))
+            : current.filter((uid) => uid !== editTarget.uid)
+          return updateVisit(visit.id, { clientUserIds: next })
+        })
+
+      if (visitUpdates.length > 0) {
+        await Promise.all(visitUpdates)
+      }
+
+      toast.success('Cliente atualizado')
+      setEditTarget(null)
+      await reload()
+    } catch (error) {
+      console.error(error)
+      toast.error(
+        error instanceof Error ? error.message : 'Não foi possível salvar as alterações',
+      )
+    } finally {
+      setSavingEdit(false)
+    }
+  }
   const [memberSearch, setMemberSearch] = useState('')
   const removeMemberDialog = useConfirmDelete<OrganizationMember>()
 
@@ -382,11 +447,17 @@ export function ClientsPage() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="clients-invite-department">Setor (opcional)</Label>
-              <Input
+              <AppSelect
                 id="clients-invite-department"
-                value={inviteDepartment}
-                onChange={(e) => setInviteDepartment(e.target.value)}
-                placeholder="Comercial, Eventos..."
+                value={inviteDepartment || '_none'}
+                onValueChange={(val) => setInviteDepartment(val === '_none' ? '' : val)}
+                placeholder="Selecione o setor"
+                leadingOption={{ value: '_none', label: 'Não informar' }}
+                contentClassName="max-h-64"
+                options={CLIENT_INVITE_SECTORS.map((sector) => ({
+                  value: sector,
+                  label: sector,
+                }))}
               />
             </div>
             {atCapacity ? (
@@ -514,7 +585,7 @@ export function ClientsPage() {
                 const isSelf = user?.uid === member.uid
                 const showDelete = canDeleteMember(member)
                 const profile = profilesByUid.get(member.uid)
-                const canEdit = isPlatformAdmin
+                const canEdit = canManage
 
                 return (
                   <div
@@ -555,7 +626,7 @@ export function ClientsPage() {
                             <DropdownMenuItem
                               className="gap-2"
                               onSelect={() => {
-                                window.setTimeout(() => setEditTarget(member), 0)
+                                window.setTimeout(() => openEditClient(member), 0)
                               }}
                             >
                               <Pencil className="h-4 w-4" />
@@ -584,20 +655,87 @@ export function ClientsPage() {
         </CardContent>
       </Card>
 
-      {editTarget ? (
-        <EditMemberDialog
-          member={editTarget}
-          profile={profilesByUid.get(editTarget.uid)}
-          canChangeType={isPlatformAdmin}
-          canChangeCargo={false}
-          canEditPermissions={false}
-          open={Boolean(editTarget)}
-          onOpenChange={(open) => {
-            if (!open) setEditTarget(null)
-          }}
-          onChanged={() => void reload()}
-        />
-      ) : null}
+      <Dialog
+        open={Boolean(editTarget)}
+        onOpenChange={(open) => {
+          if (!open) setEditTarget(null)
+        }}
+      >
+        <DialogContent className="overflow-x-hidden sm:max-w-xl">
+          {editTarget ? (
+            <>
+              <DialogHeader className="min-w-0">
+                <DialogTitle>Editar cliente</DialogTitle>
+                <DialogDescription className="truncate">
+                  {editTarget.name} · {editTarget.email}
+                </DialogDescription>
+              </DialogHeader>
+              <form onSubmit={handleSaveEditClient} className="min-w-0 space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="edit-client-department">Setor</Label>
+                  <AppSelect
+                    id="edit-client-department"
+                    value={editDepartment || '_none'}
+                    onValueChange={(val) => setEditDepartment(val === '_none' ? '' : val)}
+                    placeholder="Selecione o setor"
+                    leadingOption={{ value: '_none', label: 'Não informar' }}
+                    contentClassName="max-h-64"
+                    options={CLIENT_INVITE_SECTORS.map((sector) => ({
+                      value: sector,
+                      label: sector,
+                    }))}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Visitas e eventos com acesso</Label>
+                  {visits.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      Nenhuma experiência cadastrada nesta empresa.
+                    </p>
+                  ) : (
+                    <div className="max-h-48 space-y-1.5 overflow-y-auto overflow-x-hidden rounded-lg border border-border/70 bg-muted/20 p-2">
+                      {visits.map((visit) => (
+                        <label
+                          key={visit.id}
+                          className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-muted/60"
+                        >
+                          <Checkbox
+                            checked={editVisitIds.includes(visit.id)}
+                            onCheckedChange={() => toggleEditVisitId(visit.id)}
+                          />
+                          <span className="min-w-0 flex-1 truncate">
+                            {visit.title}
+                            {visit.pvNumber ? (
+                              <span className="ml-1.5 text-xs text-muted-foreground">
+                                · PV {visit.pvNumber}
+                              </span>
+                            ) : null}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex justify-end gap-2 border-t border-border/70 pt-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setEditTarget(null)}
+                    disabled={savingEdit}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button type="submit" disabled={savingEdit}>
+                    {savingEdit ? 'Salvando...' : 'Salvar'}
+                  </Button>
+                </div>
+              </form>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDeleteDialog
         open={removeMemberDialog.open}
