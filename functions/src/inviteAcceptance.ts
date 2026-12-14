@@ -94,19 +94,27 @@ export async function applyInviteAcceptanceInTransaction(
     }
   }
 
-  const membersSnap = await transaction.get(
-    db.collection('organizationMembers').where('orgId', '==', orgId),
-  )
-  const pendingSnap = await transaction.get(
-    db.collection('invites').where('orgId', '==', orgId).where('status', '==', 'pending'),
-  )
-  const maxUsers = Number(org.get('maxUsers'))
-  if (Number.isFinite(maxUsers) && maxUsers > 0) {
-    const alreadyMember = membersSnap.docs.some((item) => item.get('uid') === uid)
-    const otherPending = pendingSnap.docs.filter((item) => item.ref.id !== inviteRef.id).length
-    const projectedMembers = membersSnap.size + (alreadyMember ? 0 : 1)
-    if (projectedMembers + otherPending > maxUsers) {
-      throw new HttpsError('resource-exhausted', 'Limite de usuários da empresa atingido.')
+  // Clientes são ilimitados — maxUsers conta só a equipe (org_admin / team / user).
+  if (role !== 'client') {
+    const membersSnap = await transaction.get(
+      db.collection('organizationMembers').where('orgId', '==', orgId),
+    )
+    const pendingSnap = await transaction.get(
+      db.collection('invites').where('orgId', '==', orgId).where('status', '==', 'pending'),
+    )
+    const maxUsers = Number(org.get('maxUsers'))
+    if (Number.isFinite(maxUsers) && maxUsers > 0) {
+      const alreadyStaff = membersSnap.docs.some(
+        (item) => item.get('uid') === uid && item.get('orgRole') !== 'client',
+      )
+      const staffMembers = membersSnap.docs.filter((item) => item.get('orgRole') !== 'client').length
+      const otherPendingStaff = pendingSnap.docs.filter(
+        (item) => item.ref.id !== inviteRef.id && item.get('role') !== 'client',
+      ).length
+      const projectedMembers = staffMembers + (alreadyStaff ? 0 : 1)
+      if (projectedMembers + otherPendingStaff > maxUsers) {
+        throw new HttpsError('resource-exhausted', 'Limite de usuários da empresa atingido.')
+      }
     }
   }
 

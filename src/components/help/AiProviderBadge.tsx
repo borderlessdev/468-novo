@@ -40,13 +40,14 @@ export function AiProviderBadge({ status, compact = false, className }: AiProvid
   return (
     <Badge
       className={cn(
-        'gap-1 border-brand/30 bg-brand/10 font-normal text-brand-foreground hover:bg-brand/10',
+        'gap-1 border-brand/40 bg-brand/15 font-medium text-brand hover:bg-brand/20',
+        'dark:border-brand/50 dark:bg-brand/20 dark:text-brand dark:hover:bg-brand/25',
         compact && 'text-[10px]',
         className,
       )}
       title={status.model ? `Modelo: ${status.model}` : undefined}
     >
-      <Sparkles className={cn(compact ? 'h-2.5 w-2.5' : 'h-3 w-3')} />
+      <Sparkles className={cn('shrink-0 text-brand', compact ? 'h-2.5 w-2.5' : 'h-3 w-3')} />
       {label}
     </Badge>
   )

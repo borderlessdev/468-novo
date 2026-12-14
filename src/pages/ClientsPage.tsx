@@ -37,8 +37,6 @@ import {
   subscribePendingInvitesByOrg,
 } from '@/services/invites'
 import {
-  countOrganizationSeats,
-  countPendingInvites,
   listOrganizationMembers,
   removeOrganizationMember,
   subscribeOrganizationMembers,
@@ -81,12 +79,11 @@ function isClientMember(member: OrganizationMember, profile?: UserProfile) {
 
 export function ClientsPage() {
   const { user, isPlatformAdmin, role } = useAuth()
-  const { activeOrgId, activeOrg, isOrgAdmin } = useOrg()
+  const { activeOrgId, isOrgAdmin } = useOrg()
   const canManage = canManageOrgUsers(isPlatformAdmin, isOrgAdmin)
 
   const [members, setMembers] = useState<OrganizationMember[]>([])
   const [pendingInvites, setPendingInvites] = useState<Invite[]>([])
-  const [seatUsage, setSeatUsage] = useState({ members: 0, pending: 0 })
   const [users, setUsers] = useState<UserProfile[]>([])
   const [visits, setVisits] = useState<Visit[]>([])
   const [inviteOpen, setInviteOpen] = useState(false)
@@ -184,16 +181,13 @@ export function ClientsPage() {
     if (!activeOrgId || !canManage || !user) return
     setLoading(true)
     try {
-      const [memberList, invites, seats, pending, visitList] = await Promise.all([
+      const [memberList, invites, visitList] = await Promise.all([
         listOrganizationMembers(activeOrgId),
         listPendingInvitesByOrg(activeOrgId),
-        countOrganizationSeats(activeOrgId),
-        countPendingInvites(activeOrgId),
         listVisits(activeOrgId, user.uid, isPlatformAdmin, role),
       ])
       setMembers(memberList)
       setPendingInvites(invites)
-      setSeatUsage({ members: seats, pending })
       setVisits(visitList)
       const memberProfiles = await getUsersByIds(memberList.map((member) => member.uid))
       if (isPlatformAdmin) {
@@ -224,7 +218,6 @@ export function ClientsPage() {
       activeOrgId,
       (nextMembers) => {
         setMembers(nextMembers)
-        setSeatUsage((current) => ({ ...current, members: nextMembers.length }))
       },
       (error) => console.error('Não foi possível acompanhar os membros', error),
     )
@@ -232,7 +225,6 @@ export function ClientsPage() {
       activeOrgId,
       (nextInvites) => {
         setPendingInvites(nextInvites)
-        setSeatUsage((current) => ({ ...current, pending: nextInvites.length }))
       },
       (error) => console.error('Não foi possível acompanhar os convites', error),
     )
@@ -245,10 +237,6 @@ export function ClientsPage() {
   if (!canManage) {
     return <Navigate to="/" replace />
   }
-
-  const atCapacity = activeOrg
-    ? seatUsage.members + seatUsage.pending >= activeOrg.maxUsers
-    : false
 
   const resetInviteForm = () => {
     setInviteEmail('')
@@ -372,7 +360,7 @@ export function ClientsPage() {
         title="Clientes"
         description="Gerencie os clientes com acesso à empresa. O convite vincula o cliente a um evento/visita."
         actions={
-          <Button type="button" onClick={openInviteModal} disabled={atCapacity}>
+          <Button type="button" onClick={openInviteModal}>
             <UserPlus className="size-4" />
             Criar convite
           </Button>
@@ -392,10 +380,8 @@ export function ClientsPage() {
           <DialogHeader>
             <DialogTitle>Criar convite</DialogTitle>
             <DialogDescription>
-              {activeOrg
-                ? `${seatUsage.members + seatUsage.pending}/${activeOrg.maxUsers} acessos em uso (${seatUsage.members} ativos, ${seatUsage.pending} pendentes). `
-                : null}
               Enviamos e-mail e WhatsApp. O cliente precisa de um evento/visita para entrar.
+              Clientes não consomem o limite de usuários da empresa.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -460,11 +446,6 @@ export function ClientsPage() {
                 }))}
               />
             </div>
-            {atCapacity ? (
-              <p className="text-xs text-destructive">
-                Limite de acessos atingido. Peça ao Admin Master para aumentar o limite.
-              </p>
-            ) : null}
             {lastInvite ? (
               <div className="space-y-2 rounded-lg border bg-muted/40 p-3" role="status">
                 <Label htmlFor="clients-invite-link">Link do convite</Label>
@@ -498,8 +479,7 @@ export function ClientsPage() {
                   inviting ||
                   !inviteEmail.trim() ||
                   !invitePhone.trim() ||
-                  !inviteVisitId ||
-                  atCapacity
+                  !inviteVisitId
                 }
               >
                 {inviting ? 'Enviando...' : 'Enviar convite'}
@@ -515,12 +495,9 @@ export function ClientsPage() {
             <Contact className="size-5" />
             Clientes da empresa
           </CardTitle>
-          {activeOrg ? (
-            <CardDescription>
-              {seatUsage.members + seatUsage.pending}/{activeOrg.maxUsers} acessos em uso (
-              {seatUsage.members} ativos, {seatUsage.pending} pendentes).
-            </CardDescription>
-          ) : null}
+          <CardDescription>
+            Clientes com acesso à empresa. Não entram no limite de usuários da equipe.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="relative">

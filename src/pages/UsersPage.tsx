@@ -175,7 +175,10 @@ export function UsersPage() {
       activeOrgId,
       (nextMembers) => {
         setMembers(nextMembers)
-        setSeatUsage((current) => ({ ...current, members: nextMembers.length }))
+        setSeatUsage((current) => ({
+          ...current,
+          members: nextMembers.filter((member) => member.orgRole !== 'client').length,
+        }))
       },
       (error) => console.error('Não foi possível acompanhar os membros', error),
     )
@@ -183,7 +186,10 @@ export function UsersPage() {
       activeOrgId,
       (nextInvites) => {
         setPendingInvites(nextInvites)
-        setSeatUsage((current) => ({ ...current, pending: nextInvites.length }))
+        setSeatUsage((current) => ({
+          ...current,
+          pending: nextInvites.filter((invite) => invite.role !== 'client').length,
+        }))
       },
       (error) => console.error('Não foi possível acompanhar os convites', error),
     )
@@ -405,7 +411,7 @@ export function UsersPage() {
               {lastInvite
                 ? 'Convite pronto. Enviamos o e-mail quando possível — copie o link se precisar reenviar.'
                 : activeOrg
-                  ? `${seatUsage.members + seatUsage.pending}/${activeOrg.maxUsers} acessos em uso (${seatUsage.members} ativos, ${seatUsage.pending} pendentes). Isto cria um usuário da empresa, não um visitante do CRM.`
+                  ? `${seatUsage.members + seatUsage.pending}/${activeOrg.maxUsers} acessos da equipe em uso (${seatUsage.members} ativos, ${seatUsage.pending} pendentes). Clientes não entram neste limite.`
                   : 'Isto cria um usuário da empresa, não um visitante do CRM.'}
             </DialogDescription>
           </DialogHeader>
@@ -542,8 +548,9 @@ export function UsersPage() {
           </CardTitle>
           {activeOrg ? (
             <CardDescription>
-              {seatUsage.members + seatUsage.pending}/{activeOrg.maxUsers} acessos em uso (
-              {seatUsage.members} ativos, {seatUsage.pending} pendentes).
+              {seatUsage.members + seatUsage.pending}/{activeOrg.maxUsers} acessos da equipe (
+              {seatUsage.members} ativos, {seatUsage.pending} pendentes). Clientes não entram neste
+              limite.
             </CardDescription>
           ) : null}
         </CardHeader>

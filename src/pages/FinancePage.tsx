@@ -4,13 +4,41 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import { toastMovedToTrash } from '@/lib/toast'
-import { AlertTriangle, Building2, CalendarDays, Check, CheckCircle2, Columns3, ExternalLink, FileText, Filter, LayoutGrid, List, Loader2, Plus, Trash2, Paperclip, ReceiptText, Upload, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  Building2,
+  CalendarDays,
+  CalendarRange,
+  Check,
+  CheckCircle2,
+  Columns3,
+  ExternalLink,
+  FileText,
+  LayoutGrid,
+  List,
+  Loader2,
+  MapPin,
+  MoreVertical,
+  Pencil,
+  Plus,
+  Trash2,
+  Paperclip,
+  ReceiptText,
+  Upload,
+  X,
+} from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { ConfirmDeleteDialog, useConfirmDelete } from '@/components/shared/ConfirmDeleteDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -49,6 +77,7 @@ import {
   type FinancePendingTag,
 } from '@/lib/financeMetrics'
 import {
+  cn,
   formatCurrencyInput,
   formatCurrencyNumber,
   formatCurrency,
@@ -75,6 +104,35 @@ import { ALL_COST_CATEGORIES, FINANCE_COST_CATEGORY_LABEL } from '@/lib/revenueL
 
 type ViewMode = 'table' | 'cards' | 'invoice'
 type ApprovalFilter = 'all' | FinanceApprovalStatus
+type ExperienceKindFilter = 'visitas' | 'eventos'
+
+const FINANCE_KIND_KEY = 'finance-experience-kind'
+const FINANCE_LAST_VISIT_KEY = 'finance-last-visita-id'
+const FINANCE_LAST_EVENT_KEY = 'finance-last-evento-id'
+
+function financeLastSelectedKey(kind: ExperienceKindFilter) {
+  return kind === 'eventos' ? FINANCE_LAST_EVENT_KEY : FINANCE_LAST_VISIT_KEY
+}
+
+function readFinanceLastSelected(kind: ExperienceKindFilter): string {
+  return localStorage.getItem(financeLastSelectedKey(kind)) ?? ''
+}
+
+function writeFinanceLastSelected(kind: ExperienceKindFilter, id: string) {
+  if (!id) {
+    localStorage.removeItem(financeLastSelectedKey(kind))
+    return
+  }
+  localStorage.setItem(financeLastSelectedKey(kind), id)
+}
+
+function matchesFinanceExperienceKind(visit: Visit, kind: ExperienceKindFilter): boolean {
+  return kind === 'eventos' ? visit.eventKind === 'evento' : visit.eventKind !== 'evento'
+}
+
+function financeKindFromVisit(visit: Pick<Visit, 'eventKind'>): ExperienceKindFilter {
+  return visit.eventKind === 'evento' ? 'eventos' : 'visitas'
+}
 
 const SERVICE_TYPE_LABEL: Record<FinanceServiceType, string> = {
   terceiro: 'Serviço de Terceiro',
@@ -437,9 +495,52 @@ export function FinancePage() {
   } | null>(null)
   const nfFileInputRef = useRef<HTMLInputElement>(null)
   const deleteDialog = useConfirmDelete<{ id: string; name: string }>()
+  const [experienceKind, setExperienceKind] = useState<ExperienceKindFilter>(() =>
+    localStorage.getItem(FINANCE_KIND_KEY) === 'eventos' ? 'eventos' : 'visitas',
+  )
+  const lastByKindRef = useRef<Record<ExperienceKindFilter, string>>({
+    visitas: readFinanceLastSelected('visitas'),
+    eventos: readFinanceLastSelected('eventos'),
+  })
+  const skippingKindSyncRef = useRef(false)
 
   const visitId = searchParams.get('visita') ?? ''
   const selectedVisit = visits.find((v) => v.id === visitId)
+
+  const filteredVisits = useMemo(
+    () => visits.filter((visit) => matchesFinanceExperienceKind(visit, experienceKind)),
+    [visits, experienceKind],
+  )
+  const experienceNoun = experienceKind === 'eventos' ? 'evento' : 'visita'
+
+  const rememberSelection = (kind: ExperienceKindFilter, id: string) => {
+    lastByKindRef.current[kind] = id
+    writeFinanceLastSelected(kind, id)
+  }
+
+  const changeExperienceKind = (kind: ExperienceKindFilter) => {
+    if (kind === experienceKind) return
+    if (visitId) {
+      const sourceKind = selectedVisit ? financeKindFromVisit(selectedVisit) : experienceKind
+      rememberSelection(sourceKind, visitId)
+    }
+    skippingKindSyncRef.current = true
+    setExperienceKind(kind)
+    localStorage.setItem(FINANCE_KIND_KEY, kind)
+    const remembered = lastByKindRef.current[kind] || readFinanceLastSelected(kind)
+    const match = remembered
+      ? visits.find(
+          (visit) => visit.id === remembered && matchesFinanceExperienceKind(visit, kind),
+        )
+      : undefined
+    if (match) {
+      rememberSelection(kind, match.id)
+      setSearchParams({ visita: match.id })
+      return
+    }
+    setSearchParams({})
+  }
+
   const canWrite = Boolean(
     selectedVisit &&
       user &&
@@ -491,6 +592,35 @@ export function FinancePage() {
       }
     })()
   }, [user, activeOrgId, isAdmin, role])
+
+  // Lembra a seleção e alinha o toggle em navegação direta (?visita=...).
+  useEffect(() => {
+    const skipSync = skippingKindSyncRef.current
+    skippingKindSyncRef.current = false
+    if (!selectedVisit) return
+    const nextKind = financeKindFromVisit(selectedVisit)
+    rememberSelection(nextKind, selectedVisit.id)
+    if (skipSync) return
+    if (nextKind !== experienceKind) {
+      setExperienceKind(nextKind)
+      localStorage.setItem(FINANCE_KIND_KEY, nextKind)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só reagir à troca de experiência
+  }, [selectedVisit?.id])
+
+  // Se a lista carregar depois, reaplica a última seleção do tipo atual.
+  useEffect(() => {
+    if (visitId || visits.length === 0) return
+    const remembered =
+      lastByKindRef.current[experienceKind] || readFinanceLastSelected(experienceKind)
+    if (!remembered) return
+    const match = visits.find(
+      (visit) => visit.id === remembered && matchesFinanceExperienceKind(visit, experienceKind),
+    )
+    if (!match) return
+    skippingKindSyncRef.current = true
+    setSearchParams({ visita: match.id })
+  }, [visits, experienceKind, visitId, setSearchParams])
 
   const loadItems = useCallback(async () => {
     if (!visitId || !user) {
@@ -828,37 +958,91 @@ export function FinancePage() {
     <div>
       <PageHeader
         title="Financeiro"
-        description="Controle de gastos e status financeiro por visita"
+        description={`Controle de gastos e status financeiro por ${experienceNoun}`}
         actions={
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <div className="space-y-1">
-              <Label className="text-xs">Visita</Label>
+              <Label className="text-xs">
+                {experienceKind === 'eventos' ? 'Evento' : 'Visita'}
+              </Label>
               <AppSelect
+                searchable
                 value={visitId || '_unset'}
                 onValueChange={(value) => {
                   if (value === '_unset') {
+                    rememberSelection(experienceKind, '')
                     setSearchParams({})
                     return
                   }
+                  rememberSelection(experienceKind, value)
                   setSearchParams({ visita: value })
                 }}
-                placeholder="Selecione uma visita"
-                emptyMessage="Nenhuma visita cadastrada ainda."
+                placeholder={`Selecione ${experienceKind === 'eventos' ? 'um evento' : 'uma visita'}`}
+                emptyMessage={
+                  experienceKind === 'eventos'
+                    ? 'Nenhum evento cadastrado ainda.'
+                    : 'Nenhuma visita cadastrada ainda.'
+                }
+                searchPlaceholder={
+                  experienceKind === 'eventos' ? 'Buscar evento…' : 'Buscar visita…'
+                }
                 triggerClassName="w-full sm:w-72"
-                leadingOption={{ value: '_unset', label: 'Selecione uma visita' }}
-                options={visits.map((visit) => ({
+                leadingOption={{
+                  value: '_unset',
+                  label:
+                    experienceKind === 'eventos'
+                      ? 'Selecione um evento'
+                      : 'Selecione uma visita',
+                }}
+                options={filteredVisits.map((visit) => ({
                   value: visit.id,
                   label: visit.title,
+                  searchLabel: visit.title,
                 }))}
               />
             </div>
-            <Button disabled={!visitId || !canWrite} onClick={openCreate}>
+            <Button
+              className="font-semibold"
+              disabled={!visitId || !canWrite}
+              onClick={openCreate}
+            >
               <Plus className="h-4 w-4" />
               Nova linha
             </Button>
           </div>
         }
       />
+
+      <div
+        className="mb-4 inline-flex w-fit items-center gap-1 rounded-lg border bg-card p-1"
+        role="tablist"
+        aria-label="Tipo de experiência"
+      >
+        <Button
+          type="button"
+          role="tab"
+          size="sm"
+          variant={experienceKind === 'visitas' ? 'secondary' : 'ghost'}
+          className={cn('h-8 gap-2', experienceKind === 'visitas' && 'shadow-sm')}
+          aria-selected={experienceKind === 'visitas'}
+          onClick={() => changeExperienceKind('visitas')}
+        >
+          <MapPin className="h-4 w-4" />
+          Visitas
+        </Button>
+        <Button
+          type="button"
+          role="tab"
+          size="sm"
+          variant={experienceKind === 'eventos' ? 'secondary' : 'ghost'}
+          className={cn('h-8 gap-2', experienceKind === 'eventos' && 'shadow-sm')}
+          aria-selected={experienceKind === 'eventos'}
+          onClick={() => changeExperienceKind('eventos')}
+        >
+          <CalendarRange className="h-4 w-4" />
+          Eventos
+        </Button>
+      </div>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {([
@@ -911,13 +1095,8 @@ export function FinancePage() {
       </div>
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted-foreground">
-          {filteredItems.length} {filteredItems.length === 1 ? 'lançamento' : 'lançamentos'}
-          {approvalFilter !== 'all' ? ` de ${items.length}` : ''}
-        </p>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5">
-            <Filter className="h-4 w-4 text-muted-foreground" />
             <Select
               value={approvalFilter}
               onValueChange={(value) => setApprovalFilter(value as ApprovalFilter)}
@@ -946,6 +1125,10 @@ export function FinancePage() {
             ))}
           </div>
         </div>
+        <p className="text-sm text-muted-foreground sm:text-right">
+          {filteredItems.length} {filteredItems.length === 1 ? 'lançamento' : 'lançamentos'}
+          {approvalFilter !== 'all' ? ` de ${items.length}` : ''}
+        </p>
       </div>
 
       <Card className={viewMode === 'invoice' ? 'border-0 bg-transparent shadow-none' : undefined}>
@@ -962,7 +1145,8 @@ export function FinancePage() {
             </div>
           ) : !visitId ? (
             <p className="p-6 text-sm text-muted-foreground">
-              Selecione uma visita para visualizar a planilha.
+              Selecione {experienceKind === 'eventos' ? 'um evento' : 'uma visita'} para visualizar
+              a planilha.
             </p>
           ) : items.length === 0 ? (
             <p className="p-6 text-sm text-muted-foreground">
@@ -1186,30 +1370,66 @@ export function FinancePage() {
                       <td className="px-4 py-3 align-top" onClick={(e) => e.stopPropagation()}>
                         <FinanceFiles item={item} canWrite={canWrite} onChanged={loadItems} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-center gap-1">
-                          {approvalActions(item)}
-                          {canWrite ? (
-                          <>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => openEdit(item)}
-                          >
-                            Editar
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="destructive"
-                            onClick={() =>
-                              deleteDialog.requestDelete({ id: item.id, name: item.serviceName })
-                            }
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                          </>
-                          ) : null}
-                        </div>
+                      <td className="whitespace-nowrap px-4 py-3 text-center" onClick={(e) => e.stopPropagation()}>
+                        {(canApprove && (item.approvalStatus ?? 'pending') === 'pending') ||
+                        canWrite ? (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                                aria-label="Ações da linha"
+                                disabled={approvingId === item.id}
+                              >
+                                {approvingId === item.id ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <MoreVertical className="h-4 w-4" />
+                                )}
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              {canApprove && (item.approvalStatus ?? 'pending') === 'pending' ? (
+                                <>
+                                  <DropdownMenuItem onClick={() => void handleApprove(item)}>
+                                    <Check className="mr-2 h-3.5 w-3.5 text-success" />
+                                    Aprovar
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={() => setRejectDialog({ item, reason: '' })}
+                                  >
+                                    <X className="mr-2 h-3.5 w-3.5 text-destructive" />
+                                    Rejeitar
+                                  </DropdownMenuItem>
+                                </>
+                              ) : null}
+                              {canWrite ? (
+                                <>
+                                  <DropdownMenuItem onClick={() => openEdit(item)}>
+                                    <Pencil className="mr-2 h-3.5 w-3.5" />
+                                    Editar
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    className="text-destructive focus:text-destructive"
+                                    onClick={() =>
+                                      deleteDialog.requestDelete({
+                                        id: item.id,
+                                        name: item.serviceName,
+                                      })
+                                    }
+                                  >
+                                    <Trash2 className="mr-2 h-3.5 w-3.5" />
+                                    Excluir
+                                  </DropdownMenuItem>
+                                </>
+                              ) : null}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
                       </td>
                     </tr>
                     )
@@ -1232,12 +1452,12 @@ export function FinancePage() {
           }
         }}
       >
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[90vh] overflow-y-auto overflow-x-hidden sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{editing ? 'Editar linha financeira' : 'Nova linha financeira'}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-2 sm:col-span-2">
+          <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
               <Label>Tipo de Serviço *</Label>
               <Select
                 value={watchedServiceType}
@@ -1271,7 +1491,7 @@ export function FinancePage() {
                 </p>
               ) : null}
             </div>
-            <div className="space-y-2 sm:col-span-2">
+            <div className="space-y-2">
               <Label>Categoria (relatórios de receita)</Label>
               <Select
                 value={form.watch('costCategory') ?? 'servicos_terceiros'}
@@ -1298,47 +1518,47 @@ export function FinancePage() {
               <Input {...form.register('serviceName')} />
             </div>
             {!formIsTaxable ? (
-              <>
-            <div className="space-y-2">
-              <Label>Orçamento 1</Label>
-              <Input
-                inputMode="decimal"
-                placeholder="0,00"
-                value={form.watch('budget1')}
-                onChange={(e) => {
-                  form.setValue('budget1', formatCurrencyInput(e.target.value), {
-                    shouldDirty: true,
-                  })
-                }}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Orçamento 2</Label>
-              <Input
-                inputMode="decimal"
-                placeholder="0,00"
-                value={form.watch('budget2')}
-                onChange={(e) => {
-                  form.setValue('budget2', formatCurrencyInput(e.target.value), {
-                    shouldDirty: true,
-                  })
-                }}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Orçamento 3</Label>
-              <Input
-                inputMode="decimal"
-                placeholder="0,00"
-                value={form.watch('budget3')}
-                onChange={(e) => {
-                  form.setValue('budget3', formatCurrencyInput(e.target.value), {
-                    shouldDirty: true,
-                  })
-                }}
-              />
-            </div>
-              </>
+              <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
+                <div className="space-y-2">
+                  <Label>Orçamento 1</Label>
+                  <Input
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    value={form.watch('budget1')}
+                    onChange={(e) => {
+                      form.setValue('budget1', formatCurrencyInput(e.target.value), {
+                        shouldDirty: true,
+                      })
+                    }}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Orçamento 2</Label>
+                  <Input
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    value={form.watch('budget2')}
+                    onChange={(e) => {
+                      form.setValue('budget2', formatCurrencyInput(e.target.value), {
+                        shouldDirty: true,
+                      })
+                    }}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Orçamento 3</Label>
+                  <Input
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    value={form.watch('budget3')}
+                    onChange={(e) => {
+                      form.setValue('budget3', formatCurrencyInput(e.target.value), {
+                        shouldDirty: true,
+                      })
+                    }}
+                  />
+                </div>
+              </div>
             ) : null}
             <div className="space-y-2">
               <Label>Valor do serviço</Label>
@@ -1366,7 +1586,7 @@ export function FinancePage() {
                 }}
               />
             </div>
-            <div className="space-y-2 sm:col-span-2">
+            <div className="space-y-2">
               <Label>Empresa vencedora</Label>
               <Input {...form.register('winningCompany')} />
             </div>
@@ -1374,7 +1594,7 @@ export function FinancePage() {
               <Label>Venc. pagamento NF</Label>
               <Input type="date" {...form.register('nfDueDate')} />
             </div>
-            <label className="flex items-center gap-2 self-end text-sm">
+            <label className="flex items-center gap-2 sm:col-span-2 text-sm">
               <Checkbox
                 checked={form.watch('nfReceived')}
                 onCheckedChange={(checked) => {

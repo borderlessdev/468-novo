@@ -12,11 +12,6 @@ import {
   subscribePendingClientInvitesByVisit,
   cancelInvite,
 } from '@/services/invites'
-import {
-  countOrganizationSeats,
-  countPendingInvites,
-  countPendingInvitesByRole,
-} from '@/services/organizations'
 import type { Invite, Organization } from '@/types'
 
 interface ClientInviteCardProps {
@@ -48,7 +43,7 @@ function whatsappStatusLabel(invite: Invite): string {
 
 export function ClientInviteCard({
   orgId,
-  org,
+  org: _org,
   createdBy,
   visitId,
   visitTitle,
@@ -59,43 +54,21 @@ export function ClientInviteCard({
   const [inviting, setInviting] = useState(false)
   const [lastInvite, setLastInvite] = useState<{ id: string; link: string } | null>(null)
   const [pending, setPending] = useState<Invite[]>([])
-  const [seatUsage, setSeatUsage] = useState({ members: 0, pending: 0 })
 
   useEffect(() => {
     if (!orgId || !visitId) return
-    let cancelled = false
-    const loadSeats = async () => {
-      try {
-        const members = await countOrganizationSeats(orgId)
-        let pendingCount: number
-        try {
-          pendingCount = await countPendingInvites(orgId)
-        } catch {
-          pendingCount = await countPendingInvitesByRole(orgId, 'client')
-        }
-        if (!cancelled) setSeatUsage({ members, pending: pendingCount })
-      } catch (error) {
-        console.error(error)
-      }
-    }
-    void loadSeats()
-
     const unsubscribe = subscribePendingClientInvitesByVisit(
       orgId,
       visitId,
       (invites) => {
         setPending(invites)
-        void loadSeats()
       },
       (error) => console.error('Não foi possível acompanhar os convites de cliente', error),
     )
     return () => {
-      cancelled = true
       unsubscribe()
     }
   }, [orgId, visitId])
-
-  const atCapacity = org ? seatUsage.members + seatUsage.pending >= org.maxUsers : false
 
   const handleInvite = async () => {
     if (!email.trim() || !phone.trim() || !visitId) return
@@ -145,7 +118,7 @@ export function ClientInviteCard({
   const handleCancel = async (inviteId: string) => {
     try {
       await cancelInvite(inviteId)
-      toast.success('Convite cancelado — vaga liberada')
+      toast.success('Convite cancelado')
       if (lastInvite?.id === inviteId) setLastInvite(null)
     } catch (error) {
       console.error(error)
@@ -164,10 +137,8 @@ export function ClientInviteCard({
           {visitTitle
             ? `Enviamos e-mail e WhatsApp. O cliente aceita pelo chat ou cria a conta pelo link e entra em “${visitTitle}”.`
             : 'Enviamos e-mail e WhatsApp. O cliente aceita pelo chat ou cria a conta pelo link e fica vinculado a este evento.'}{' '}
-          {org
-            ? `${seatUsage.members + seatUsage.pending}/${org.maxUsers} acessos em uso (${seatUsage.members} ativos, ${seatUsage.pending} pendentes).`
-            : null}{' '}
-          Acesso somente a Orçamento e Planejamento.
+          Clientes não consomem o limite de usuários da empresa. Acesso somente a Orçamento e
+          Planejamento.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -219,18 +190,16 @@ export function ClientInviteCard({
           </div>
           <Button
             type="submit"
-            disabled={inviting || !email.trim() || !phone.trim() || !visitId || atCapacity}
+            disabled={inviting || !email.trim() || !phone.trim() || !visitId}
           >
-            {inviting ? 'Enviando...' : 'Enviar convite'}
+            {inviting ? 'Enviando…' : 'Enviar convite'}
           </Button>
-          {atCapacity ? (
-            <p className="text-xs text-destructive">
-              Limite de acessos atingido. Peça ao Admin Master para aumentar o limite.
-            </p>
-          ) : null}
-          {lastInvite ? (
-            <div className="space-y-2 rounded-lg border bg-muted/40 p-3" role="status">
-              <Label htmlFor="client-invite-link">Link do convite</Label>
+        </form>
+
+        {lastInvite ? (
+          <div className="space-y-2 rounded-lg border bg-muted/40 p-3" role="status">
+            <Label htmlFor="client-invite-link">Link do convite</Label>
+            <div className="flex gap-2">
               <Input
                 id="client-invite-link"
                 readOnly
@@ -240,44 +209,34 @@ export function ClientInviteCard({
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                size="icon"
                 onClick={() => {
                   void navigator.clipboard.writeText(lastInvite.link)
                   toast.success('Link copiado')
                 }}
               >
-                <Copy className="size-3.5" />
-                Copiar link
+                <Copy className="size-4" />
               </Button>
             </div>
-          ) : null}
-        </form>
+          </div>
+        ) : null}
 
         {pending.length > 0 ? (
-          <div className="space-y-2 border-t pt-4">
+          <div className="space-y-2">
             <p className="text-xs font-medium text-muted-foreground">
-              Convites pendentes deste evento
+              Convites pendentes ({pending.length})
             </p>
             {pending.map((invite) => (
               <div
                 key={invite.id}
-                className="flex flex-col gap-2 rounded-lg border border-dashed p-3 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm"
               >
-                <div>
-                  <p className="text-sm font-medium">{invite.email}</p>
-                  <p className="text-xs text-muted-foreground">
-                    Cliente · {whatsappStatusLabel(invite)}
-                    {invite.phone ? ` · ${invite.phone}` : ''}
-                  </p>
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{invite.email}</p>
+                  <p className="text-xs text-muted-foreground">{whatsappStatusLabel(invite)}</p>
                 </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="text-destructive hover:text-destructive"
-                  onClick={() => void handleCancel(invite.id)}
-                >
-                  Cancelar convite
+                <Button type="button" variant="ghost" size="sm" onClick={() => void handleCancel(invite.id)}>
+                  Cancelar
                 </Button>
               </div>
             ))}

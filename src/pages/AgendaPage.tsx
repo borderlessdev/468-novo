@@ -42,13 +42,6 @@ import {
 } from '@/components/ui/dialog'
 import { AppSelect } from '@/components/shared/AppSelect'
 import { NameChipInput } from '@/components/shared/NameChipInput'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { useAuth } from '@/contexts/AuthContext'
 import { useOrg } from '@/contexts/OrgContext'
 import { canEditVisitModule } from '@/lib/access'

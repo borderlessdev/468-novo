@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { PageHeader, EmptyState } from '@/components/shared/PageHeader'
 import {
@@ -68,6 +69,7 @@ import { listOrganizationMembers } from '@/services/organizations'
 import { getUsersByIds } from '@/services/users'
 import { listVisits } from '@/services/visits'
 import type { Budget, BudgetDecision, BudgetItem, OrganizationMember, UserProfile, Visit } from '@/types'
+import { BUDGET_EMAIL_CONFIRMED_KEY } from '@/services/budgets'
 
 const DECISION_LABEL: Record<BudgetDecision, string> = {
   pending: 'Pendente',
@@ -212,6 +214,7 @@ function parseDecimalInput(raw: string): number {
 export function BudgetPage() {
   const { user, role, isPlatformAdmin } = useAuth()
   const { activeOrgId, activeOrg, organizations } = useOrg()
+  const [searchParams, setSearchParams] = useSearchParams()
   const isClient = !isPlatformAdmin && role === 'client'
   const [budgets, setBudgets] = useState<Budget[]>([])
   const [items, setItems] = useState<BudgetItem[]>([])
@@ -221,6 +224,7 @@ export function BudgetPage() {
   const [clients, setClients] = useState<OrganizationMember[]>([])
   const [clientProfiles, setClientProfiles] = useState<Record<string, UserProfile>>({})
   const [selectedId, setSelectedId] = useState('')
+  const [emailConfirmedModalOpen, setEmailConfirmedModalOpen] = useState(false)
   const [experienceKind, setExperienceKind] = useState<ExperienceKindFilter>(() =>
     localStorage.getItem(BUDGET_KIND_KEY) === 'eventos' ? 'eventos' : 'visitas',
   )
@@ -380,7 +384,7 @@ export function BudgetPage() {
     setItemsLoading(true)
     try {
       const loaded = isClient
-        ? await listPublishedBudgetItemsForClient(selected.id, selected.orgId, user.uid)
+          ? await listPublishedBudgetItemsForClient(selected.id, selected.orgId, user.uid)
         : await listBudgetItems(selected.id, selected.orgId)
       setItems(loaded)
       if (isClient) {
@@ -401,6 +405,35 @@ export function BudgetPage() {
   useEffect(() => {
     void loadItems()
   }, [loadItems])
+
+  useEffect(() => {
+    let budgetId = searchParams.get('budgetId')?.trim() || ''
+    let shouldShow = searchParams.get('emailConfirmed') === '1'
+    if (!shouldShow) {
+      try {
+        const raw = sessionStorage.getItem(BUDGET_EMAIL_CONFIRMED_KEY)
+        if (raw) {
+          const parsed = JSON.parse(raw) as { budgetId?: string; at?: number }
+          if (parsed.at && Date.now() - parsed.at < 5 * 60 * 1000) {
+            shouldShow = true
+            budgetId = budgetId || String(parsed.budgetId ?? '').trim()
+          }
+          sessionStorage.removeItem(BUDGET_EMAIL_CONFIRMED_KEY)
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    if (!shouldShow) return
+    if (budgetId) setSelectedId(budgetId)
+    setEmailConfirmedModalOpen(true)
+    if (searchParams.get('emailConfirmed') === '1' || searchParams.get('budgetId')) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('emailConfirmed')
+      next.delete('budgetId')
+      setSearchParams(next, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
 
   const resetItemForm = () => {
     setEditingId(null)
@@ -908,20 +941,20 @@ export function BudgetPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>{experienceKind === 'eventos' ? 'Evento' : 'Visita'}</Label>
-                <Select value={visitId} onValueChange={setVisitId}>
-                  <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
-                  <SelectContent>
+              <Select value={visitId} onValueChange={setVisitId}>
+                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                <SelectContent>
                     {filteredVisits.map((item) => (
-                      <SelectItem key={item.id} value={item.id}>{item.title}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+                    <SelectItem key={item.id} value={item.id}>{item.title}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
               <div className="space-y-1.5">
-                <Label>Cliente</Label>
-                <Select value={clientUserId} onValueChange={setClientUserId}>
-                  <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
-                  <SelectContent>
+              <Label>Cliente</Label>
+              <Select value={clientUserId} onValueChange={setClientUserId}>
+                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                <SelectContent>
                     {clients.map((item) => {
                       const photoURL = clientProfiles[item.uid]?.photoURL
                       return (
@@ -940,9 +973,9 @@ export function BudgetPage() {
                         </SelectItem>
                       )
                     })}
-                  </SelectContent>
-                </Select>
-              </div>
+                </SelectContent>
+              </Select>
+            </div>
             </div>
             <form
               className="grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-3.5 sm:grid-cols-2"
@@ -1027,7 +1060,7 @@ export function BudgetPage() {
                           {money(computeLineAmount(row.quantity, row.unitAmount))}
                         </td>
                         <td className="px-2 py-2 text-right">
-                          <Button
+            <Button
                             type="button"
                             size="sm"
                             variant="ghost"
@@ -1037,7 +1070,7 @@ export function BudgetPage() {
                             }
                           >
                             <Trash2 className="size-3.5" />
-                          </Button>
+            </Button>
                         </td>
                       </tr>
                     ))}
@@ -1127,7 +1160,7 @@ export function BudgetPage() {
             >
               Descartar
             </Button>
-          </div>
+              </div>
         </DialogContent>
       </Dialog>
 
@@ -1161,7 +1194,7 @@ export function BudgetPage() {
                       </Badge>
                     )
                   })()}
-                </div>
+            </div>
                 <DialogDescription className="flex flex-wrap items-center gap-2 pt-0.5">
                   {isClient ? (
                     (() => {
@@ -1210,24 +1243,24 @@ export function BudgetPage() {
               </DialogHeader>
 
               <div className="min-w-0 space-y-5 pt-1">
-                <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-3">
                   <div className="rounded-xl border border-border/60 bg-muted/30 px-4 py-3">
-                    <p className="text-xs text-muted-foreground">Total orçado</p>
-                    <p className="mt-1 text-lg font-semibold">{money(total)}</p>
-                  </div>
+                <p className="text-xs text-muted-foreground">Total orçado</p>
+                <p className="mt-1 text-lg font-semibold">{money(total)}</p>
+              </div>
                   <div className="rounded-xl border border-border/60 bg-muted/30 px-4 py-3">
                     <p className="text-xs text-muted-foreground">
                       {isClient ? 'Aprovado por você' : 'Aprovado pelo cliente'}
                     </p>
-                    <p className="mt-1 text-lg font-semibold">{money(approvedTotal)}</p>
-                  </div>
+                <p className="mt-1 text-lg font-semibold">{money(approvedTotal)}</p>
+              </div>
                   <div className="rounded-xl border border-border/60 bg-muted/30 px-4 py-3">
-                    <p className="text-xs text-muted-foreground">Itens pendentes</p>
+                <p className="text-xs text-muted-foreground">Itens pendentes</p>
                     <p className="mt-1 text-lg font-semibold">
                       {items.filter((item) => item.decision === 'pending').length}
                     </p>
-                  </div>
-                </div>
+              </div>
+            </div>
 
                 {itemsLoading ? (
                   <p className="py-4 text-sm text-muted-foreground">Carregando itens…</p>
@@ -1337,22 +1370,22 @@ export function BudgetPage() {
                             </div>
                           ) : null}
 
-                          {item.decision === 'changes_requested' && item.changeRequestNote ? (
+                        {item.decision === 'changes_requested' && item.changeRequestNote ? (
                             <div className="space-y-1.5">
                               <p className="text-xs font-semibold text-sky-900 dark:text-sky-200">
                                 Pedido de mudança
-                              </p>
+                          </p>
                               <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs whitespace-pre-wrap text-sky-900 dark:text-sky-200">
                                 {item.changeRequestNote}
                               </div>
                             </div>
-                          ) : null}
+                        ) : null}
 
-                          {item.integrationStatus === 'failed' ? (
+                        {item.integrationStatus === 'failed' ? (
                             <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
                               Falha ao criar o lançamento financeiro.
-                            </div>
-                          ) : null}
+                          </div>
+                        ) : null}
 
                           {hasActions ? (
                             <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
@@ -1367,7 +1400,7 @@ export function BudgetPage() {
                                     }}
                                   >
                                     Aprovar
-                                  </Button>
+                          </Button>
                                   <Button
                                     size="sm"
                                     variant="secondary"
@@ -1397,12 +1430,12 @@ export function BudgetPage() {
                                     Rejeitar
                                   </Button>
                                 </>
-                              ) : null}
+                        ) : null}
 
                               {hasClientRetryAction ? (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
+                            <Button
+                              size="sm"
+                              variant="outline"
                                   disabled={saving}
                                   onClick={() =>
                                     setPendingDecision({ item, decision: 'approved' })
@@ -1424,31 +1457,31 @@ export function BudgetPage() {
                                         ? 'text-white hover:text-white'
                                         : undefined
                                     }
-                                    onClick={() => {
-                                      setEditingId(item.id)
-                                      setDescription(item.description)
-                                      setQuantity(String(item.quantity))
+                              onClick={() => {
+                                setEditingId(item.id)
+                                setDescription(item.description)
+                                setQuantity(String(item.quantity))
                                       setUnitAmount(formatCurrencyNumber(item.unitAmount))
-                                    }}
-                                  >
+                              }}
+                            >
                                     {item.decision === 'changes_requested'
                                       ? 'Responder pedido'
                                       : 'Editar'}
-                                  </Button>
-                                  {!locked ? (
+                            </Button>
+                            {!locked ? (
                                     <Button
                                       size="sm"
                                       variant="ghost"
                                       onClick={() => void handleDeleteItem(item)}
                                     >
-                                      <Trash2 className="size-3.5" />
+                                <Trash2 className="size-3.5" />
                                       Excluir
-                                    </Button>
+                              </Button>
                                   ) : null}
                                 </>
-                              ) : null}
-                            </div>
-                          ) : null}
+                            ) : null}
+                          </div>
+                        ) : null}
 
                           {hasClientPendingActions && changeRequestItemId === item.id ? (
                             <div className="space-y-3 pt-1">
@@ -1462,7 +1495,7 @@ export function BudgetPage() {
                                   onChange={(event) => setChangeNote(event.target.value)}
                                   placeholder="Ex.: reduzir quantidade, trocar descrição, ajustar valor…"
                                 />
-                              </div>
+            </div>
                               <div className="flex justify-end gap-2">
                                 <Button
                                   type="button"
@@ -1556,7 +1589,7 @@ export function BudgetPage() {
                     {revisingAfterRequest ? (
                       <Send className="size-4" />
                     ) : (
-                      <Plus className="size-4" />
+                    <Plus className="size-4" />
                     )}
                         {revisingAfterRequest
                           ? 'Enviar revisão ao cliente'
@@ -1625,11 +1658,11 @@ export function BudgetPage() {
           <p className="text-sm text-muted-foreground">
             {pendingDecision?.item.integrationStatus === 'failed'
               ? `Tentar de novo a criação do lançamento financeiro de "${pendingDecision.item.description}"? A aprovação já está registrada.`
-              : pendingDecision
+                : pendingDecision
                 ? pendingDecision.decision === 'approved'
                   ? `Confirmar a aprovação de "${pendingDecision.item.description}"? Após confirmar aqui no site (1ª confirmação), enviaremos um e-mail para você confirmar novamente.`
                   : `Confirmar a rejeição de "${pendingDecision.item.description}"? Essa decisão não poderá ser desfeita.`
-                : null}
+                  : null}
           </p>
           <div className="flex justify-end gap-2">
             <Button
@@ -1650,6 +1683,25 @@ export function BudgetPage() {
               ) : (
                 'Confirmar'
               )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={emailConfirmedModalOpen} onOpenChange={setEmailConfirmedModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader className="items-center text-center sm:items-center">
+            <div className="mx-auto mb-1 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+              <CheckCircle2 className="h-7 w-7" />
+            </div>
+            <DialogTitle>Orçamento confirmado por e-mail</DialogTitle>
+            <DialogDescription>
+              Sua confirmação por e-mail foi registrada. A empresa foi notificada.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-center pt-1">
+            <Button type="button" onClick={() => setEmailConfirmedModalOpen(false)}>
+              OK
             </Button>
           </div>
         </DialogContent>

@@ -183,11 +183,13 @@ export function subscribeOrganizationMembers(
   )
 }
 
+/** Conta assentos da equipe (exclui clientes — clientes são ilimitados). */
 export async function countOrganizationSeats(orgId: string): Promise<number> {
   const snap = await getDocs(query(membersCol, where('orgId', '==', orgId)))
-  return snap.size
+  return snap.docs.filter((item) => item.data().orgRole !== 'client').length
 }
 
+/** Convites pendentes de equipe (exclui clientes). */
 export async function countPendingInvites(orgId: string): Promise<number> {
   const snap = await getDocs(
     query(
@@ -196,7 +198,7 @@ export async function countPendingInvites(orgId: string): Promise<number> {
       where('status', '==', 'pending'),
     ),
   )
-  return snap.size
+  return snap.docs.filter((item) => item.data().role !== 'client').length
 }
 
 export async function countPendingInvitesByRole(orgId: string, role: InviteRole): Promise<number> {

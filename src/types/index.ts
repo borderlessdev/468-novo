@@ -104,6 +104,8 @@ export interface NotificationPreferences {
   documentUploaded: boolean
   teamUpdated: boolean
   activitySoon: boolean
+  activityAssigned: boolean
+  taskAssigned: boolean
   taskOverdue: boolean
   visitSoon: boolean
   documentPending: boolean

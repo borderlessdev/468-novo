@@ -626,7 +626,7 @@ export function PlanningPage() {
                 uid: member.uid,
                 name: member.name,
                 email: member.email,
-                role: 'user',
+                role: 'user' as const,
               }
             )
           })
@@ -844,7 +844,7 @@ export function PlanningPage() {
       if (nextStatus === 'completed' && selectedVisit) {
         try {
           await notifyVisitStakeholders(selectedVisit, {
-            type: 'task_completed',
+            type: 'task_status_changed',
             title: 'Tarefa concluída',
             body: `"${task.title}" foi marcada como concluída`,
             visitId: selectedVisit.id,

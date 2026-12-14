@@ -164,9 +164,12 @@ export async function createInvite(input: {
     }),
   )
 
-  const canAdd = await canAddOrganizationMember(input.orgId)
-  if (!canAdd) {
-    throw new Error('Limite de usuários da empresa atingido')
+  // Clientes não consomem assentos (maxUsers). Só a equipe conta no limite.
+  if (input.role !== 'client') {
+    const canAdd = await canAddOrganizationMember(input.orgId)
+    if (!canAdd) {
+      throw new Error('Limite de usuários da empresa atingido')
+    }
   }
 
   const token = crypto.randomUUID().replace(/-/g, '')

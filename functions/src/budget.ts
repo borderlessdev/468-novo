@@ -169,19 +169,19 @@ async function notifyBudgetDecision(input: {
   if (clientEmail) {
     const subject =
       input.decision === 'approved'
-        ? `Confirme novamente o orçamento — ${input.visitTitle}`
+        ? `Confirme o orçamento — ${input.visitTitle}`
         : `Atualização do orçamento — ${input.visitTitle}`
     const greeting = `Olá ${clientName},`
     const body =
       input.decision === 'approved'
-        ? `${greeting}\n\nRegistramos sua 1ª confirmação pelo site para o item abaixo. Para concluir a aprovação, confirme novamente pelo link:\n${confirmUrl}\n\n${detailText}\n\nAcompanhe também em: ${orcamentoUrl}`
+        ? `${greeting}\n\nVocê aprovou o item abaixo no site. Para concluir, confirme pelo link:\n${confirmUrl}\n\n${detailText}`
         : `${greeting}\n\nSua decisão sobre o item abaixo foi registrada (${status}).\n\n${detailText}${noteLine}\n\nAcompanhe em: ${orcamentoUrl}`
     const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">
       <h2>${escapeEmailHtml(subject)}</h2>
       <p>${escapeEmailHtml(greeting)}</p>
       <p>${
         input.decision === 'approved'
-          ? 'Registramos sua <strong>1ª confirmação pelo site</strong> para o item abaixo. Para concluir a aprovação, clique no botão para fazer a <strong>2ª confirmação por e-mail</strong>.'
+          ? 'Você aprovou o item abaixo no site. Clique no botão para <strong>confirmar o orçamento por e-mail</strong> e concluir.'
           : `Sua decisão sobre o item abaixo foi registrada (${escapeEmailHtml(status)}).`
       }</p>
       <ul>
@@ -199,8 +199,7 @@ async function notifyBudgetDecision(input: {
       }
       ${
         input.decision === 'approved'
-          ? `<p><a href="${escapeEmailHtml(confirmUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none;font-weight:600">Confirmar orçamento por e-mail</a></p>
-             <p style="font-size:12px;color:#555">Ou acompanhe o orçamento em <a href="${escapeEmailHtml(orcamentoUrl)}">${escapeEmailHtml(orcamentoUrl)}</a>.</p>`
+          ? `<p><a href="${escapeEmailHtml(confirmUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none;font-weight:600">Confirmar orçamento</a></p>`
           : `<p><a href="${escapeEmailHtml(orcamentoUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none">Abrir orçamento</a></p>`
       }
     </div>`
@@ -873,7 +872,12 @@ export const confirmBudgetItemEmail = onCall({ cors: true, invoker: 'public' }, 
     })
   }
 
-  return { ok: true, emailConfirmedAt: confirmedAt }
+  return {
+    ok: true,
+    emailConfirmedAt: confirmedAt,
+    budgetId: String(itemData.budgetId ?? ''),
+    visitId: String(itemData.visitId ?? ''),
+  }
 })
 
 async function notifyBudgetEmailConfirmed(input: {

@@ -58,7 +58,7 @@ const callGetBudgetEmailConfirmation = httpsCallable<
 
 const callConfirmBudgetItemEmail = httpsCallable<
   { token: string },
-  { ok: boolean; emailConfirmedAt: string }
+  { ok: boolean; emailConfirmedAt: string; budgetId?: string; visitId?: string }
 >(functions, 'confirmBudgetItemEmail')
 
 function asStatus(value: unknown): BudgetStatus {
@@ -308,9 +308,12 @@ export async function getBudgetEmailConfirmation(
   }
 }
 
+/** sessionStorage: confirmação por e-mail → modal em /orcamento */
+export const BUDGET_EMAIL_CONFIRMED_KEY = 'budget-email-confirmed'
+
 export async function confirmBudgetItemEmail(
   token: string,
-): Promise<{ ok: boolean; emailConfirmedAt: string }> {
+): Promise<{ ok: boolean; emailConfirmedAt: string; budgetId?: string; visitId?: string }> {
   try {
     const { data } = await callConfirmBudgetItemEmail({ token })
     return data
