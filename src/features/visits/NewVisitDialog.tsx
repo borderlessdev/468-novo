@@ -57,7 +57,7 @@ import {
   PvDuplicateSubmitDialog,
   PvNumberField,
 } from '@/features/visits/PvNumberField'
-import { kindsForExperienceTab } from '@/lib/visitEvent'
+import { kindsForExperienceTab, playbookVisitTypeLabel } from '@/lib/visitEvent'
 import { datesBetween, pruneCommunityDailyCapacity } from '@/lib/date'
 import { normalizePvNumber, pvNumberExists } from '@/lib/pvNumber'
 
@@ -571,7 +571,9 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
                     {playbooks.map((playbook) => (
                       <SelectItem key={playbook.id} value={playbook.id}>
                         {playbook.name}
-                        {playbook.visitType ? ` · ${playbook.visitType}` : ''}
+                        {playbook.visitType
+                          ? ` · ${playbookVisitTypeLabel(playbook.visitType)}`
+                          : ''}
                       </SelectItem>
                     ))}
                   </SelectContent>

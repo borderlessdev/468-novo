@@ -69,7 +69,7 @@ import { ClientInviteCard } from '@/features/invites/ClientInviteCard'
 import { BRAZILIAN_STATES } from '@/lib/constants'
 import { usesValeDashboard } from '@/lib/orgDashboard'
 import { VALE_VPS, valeVpLabel } from '@/lib/valeVp'
-import { visitEventLabel } from '@/lib/visitEvent'
+import { playbookVisitTypeLabel, visitEventLabel } from '@/lib/visitEvent'
 import { visitEditSchema, type VisitEditInput } from '@/lib/validations'
 import { VisitEventFields } from '@/features/visits/VisitEventFields'
 import { usesCommunityRegistration, usesConfirmationLink, usesCrmIntake } from '@/features/visitors/visitorFormConfig'
@@ -2791,7 +2791,9 @@ export function VisitDetailPage() {
                     {playbooks.map((playbook) => (
                       <SelectItem key={playbook.id} value={playbook.id}>
                         {playbook.name}
-                        {playbook.visitType ? ` · ${playbook.visitType}` : ''}
+                        {playbook.visitType
+                          ? ` · ${playbookVisitTypeLabel(playbook.visitType)}`
+                          : ''}
                       </SelectItem>
                     ))}
                   </SelectContent>

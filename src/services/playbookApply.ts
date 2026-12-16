@@ -67,6 +67,7 @@ export async function applyPlaybookToVisit(input: {
     order: number
     dueDate: string
     assigneeName?: string
+    assigneeId?: string
     phase?: PlaybookPhase
   }> = []
   const activityPayloads: Array<Omit<Activity, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>> = []
@@ -88,6 +89,7 @@ export async function applyPlaybookToVisit(input: {
         order: orderBase + taskIndex,
         dueDate: date,
         assigneeName: item.assigneeName,
+        assigneeId: item.assigneeId,
         phase: item.phase,
       })
       taskIndex += 1
@@ -175,6 +177,7 @@ export async function saveVisitAsPlaybook(
       title: task.title,
       offsetDays: task.dueDate ? diffDays(visit.startDate, task.dueDate) : 0,
       assigneeName: task.assigneeName,
+      assigneeId: task.assigneeId,
       order: order++,
     })
   }

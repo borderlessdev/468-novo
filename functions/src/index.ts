@@ -117,6 +117,24 @@ function appOrigin(): string {
   return (process.env.APP_ORIGIN?.trim() || 'http://localhost:5173').replace(/\/+$/, '')
 }
 
+/** Origens permitidas para voltar após o OAuth (local + produção). */
+function allowedReturnOrigins(): Set<string> {
+  return new Set([
+    appOrigin(),
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'https://programa-visitas-72be9.web.app',
+    'https://programa-visitas-72be9.firebaseapp.com',
+    'https://app.promoverexperience.com.br',
+  ])
+}
+
+function resolveReturnOrigin(stored?: unknown): string {
+  if (typeof stored !== 'string') return appOrigin()
+  const origin = stored.trim().replace(/\/+$/, '')
+  return allowedReturnOrigins().has(origin) ? origin : appOrigin()
+}
+
 function createOAuthClient(config: GoogleConfig) {
   return new (google().auth.OAuth2)(config.clientId, config.clientSecret, config.redirectUri)
 }
@@ -351,17 +369,19 @@ async function syncActivity(caller: Caller, activityId: string): Promise<SyncRes
   }
 }
 
-export const googleCalendarOAuthStart = onCall(async (request) => {
+export const googleCalendarOAuthStart = onCall<{ returnOrigin?: string }>(async (request) => {
   const caller = await requireCaller(request.auth)
   await assertNotClient(caller)
   const config = requireConfig()
 
+  const returnOrigin = resolveReturnOrigin(request.data?.returnOrigin)
   const state = randomUUID()
   await db
     .collection(OAUTH_STATES_COLLECTION)
     .doc(state)
     .set({
       uid: caller.uid,
+      returnOrigin,
       createdAt: FieldValue.serverTimestamp(),
       expiresAt: new Date(Date.now() + OAUTH_STATE_TTL_MS),
     })
@@ -378,10 +398,12 @@ export const googleCalendarOAuthStart = onCall(async (request) => {
 })
 
 export const googleCalendarOAuthCallback = onRequest(async (req, res) => {
-  const origin = appOrigin()
-  const redirect = (query: string) => res.redirect(`${origin}/configuracoes?${query}`)
-
   const config = readConfig()
+  const fallbackOrigin = appOrigin()
+  let returnOrigin = fallbackOrigin
+  const redirect = (query: string) =>
+    res.redirect(`${returnOrigin}/configuracoes?${query}`)
+
   if (!config) {
     redirect('calendar=error&reason=credenciais')
     return
@@ -397,6 +419,7 @@ export const googleCalendarOAuthCallback = onRequest(async (req, res) => {
   const stateRef = db.collection(OAUTH_STATES_COLLECTION).doc(state)
   const stateSnap = await stateRef.get()
   const uid = stateSnap.get('uid')
+  returnOrigin = resolveReturnOrigin(stateSnap.get('returnOrigin'))
   const expiresAt = stateSnap.get('expiresAt')
   const expired =
     expiresAt && typeof expiresAt.toDate === 'function' ? expiresAt.toDate() < new Date() : false

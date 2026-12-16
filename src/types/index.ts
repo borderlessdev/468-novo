@@ -508,6 +508,7 @@ export interface PlaybookItem {
   location?: string
   documentCategory?: DocumentCategory
   assigneeName?: string
+  assigneeId?: string
   order: number
 }
 

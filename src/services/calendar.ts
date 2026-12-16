@@ -44,7 +44,10 @@ export interface CalendarBulkSyncOutcome extends CalendarSyncOutcome {
 }
 
 const callStatus = httpsCallable<void, CalendarStatuses>(functions, 'getCalendarStatus')
-const callStart = httpsCallable<void, { url?: string }>(functions, 'googleCalendarOAuthStart')
+const callStart = httpsCallable<{ returnOrigin?: string }, { url?: string }>(
+  functions,
+  'googleCalendarOAuthStart',
+)
 const callDisconnect = httpsCallable<void, { ok: boolean }>(functions, 'googleCalendarDisconnect')
 const callSyncActivity = httpsCallable<
   { activityId: string },
@@ -143,7 +146,7 @@ export async function getCalendarStatus(): Promise<CalendarConnectionStatus> {
 export async function startGoogleOAuth(): Promise<void> {
   let url = ''
   try {
-    const { data } = await callStart()
+    const { data } = await callStart({ returnOrigin: window.location.origin })
     url = data?.url ?? ''
   } catch (error) {
     throw new Error(friendlyMessage(error))

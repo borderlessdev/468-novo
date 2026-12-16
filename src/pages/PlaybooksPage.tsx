@@ -1,18 +1,36 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import {
+  CalendarDays,
   ChevronDown,
   ChevronUp,
   ClipboardList,
+  Clock,
+  FileText,
+  LayoutGrid,
+  List,
+  ListTodo,
+  MapPin,
+  MoreVertical,
   Pencil,
   Plus,
+  Table2,
   Trash2,
+  X,
 } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/shared/PageHeader'
 import { ConfirmDeleteDialog, useConfirmDelete } from '@/components/shared/ConfirmDeleteDialog'
+import { AppSelect } from '@/components/shared/AppSelect'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import {
   Dialog,
   DialogContent,
@@ -22,6 +40,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import {
   Select,
   SelectContent,
@@ -38,19 +57,27 @@ import {
   PLAYBOOK_ITEM_KINDS,
   PLAYBOOK_PHASES,
 } from '@/lib/constants'
+import {
+  VISIT_EVENT_KINDS,
+  playbookVisitTypeLabel,
+  visitEventKindLabel,
+} from '@/lib/visitEvent'
 import { playbookSchema } from '@/lib/validations'
+import { listOrganizationMembers } from '@/services/organizations'
 import {
   createPlaybook,
   deletePlaybook,
   listPlaybooks,
   updatePlaybook,
 } from '@/services/playbooks'
+import { getUsersByIds } from '@/services/users'
 import type {
   DocumentCategory,
   Playbook,
   PlaybookItem,
   PlaybookItemKind,
   PlaybookPhase,
+  UserProfile,
 } from '@/types'
 
 type PlaybookDraft = {
@@ -58,6 +85,20 @@ type PlaybookDraft = {
   visitType: string
   description: string
   items: PlaybookItem[]
+}
+
+type PlaybookViewMode = 'cards' | 'list' | 'table'
+
+const PLAYBOOK_VIEW_MODE_KEY = 'playbooks-view-mode'
+
+function readPlaybookViewMode(): PlaybookViewMode {
+  try {
+    const stored = localStorage.getItem(PLAYBOOK_VIEW_MODE_KEY)
+    if (stored === 'cards' || stored === 'list' || stored === 'table') return stored
+  } catch {
+    /* ignore */
+  }
+  return 'cards'
 }
 
 const emptyDraft = (): PlaybookDraft => ({
@@ -87,10 +128,80 @@ function phaseLabel(phase: PlaybookPhase) {
 }
 
 function formatOffset(days: number) {
-  if (days === 0) return 'no dia da visita'
+  if (days === 0) return 'No dia da visita'
   if (days > 0) return `${days} dia${days === 1 ? '' : 's'} depois`
   const abs = Math.abs(days)
   return `${abs} dia${abs === 1 ? '' : 's'} antes`
+}
+
+function formatStartTime(startTime?: string) {
+  if (!startTime) return null
+  const match = startTime.match(/^(\d{1,2}):(\d{2})/)
+  if (!match) return startTime
+  return `${match[1].padStart(2, '0')}:${match[2]}`
+}
+
+function formatDuration(minutes?: number) {
+  if (!minutes || minutes <= 0) return null
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (rest === 0) return `${hours} h`
+  return `${hours} h ${rest} min`
+}
+
+function itemHasFilledInputs(item: PlaybookItem) {
+  return Boolean(
+    item.title.trim() ||
+      item.description?.trim() ||
+      item.assigneeName?.trim() ||
+      item.assigneeId ||
+      item.location?.trim() ||
+      item.startTime ||
+      item.durationMinutes != null ||
+      item.offsetDays !== 0 ||
+      item.documentCategory ||
+      item.kind !== 'task' ||
+      item.phase !== 'preparacao',
+  )
+}
+
+function memberInitials(name: string) {
+  return name
+    .split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
+}
+
+function AssigneeOptionLabel({
+  name,
+  photoURL,
+}: {
+  name: string
+  photoURL?: string | null
+}) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <Avatar className="h-7 w-7 shrink-0 ring-1 ring-border/50">
+        {photoURL ? <AvatarImage src={photoURL} alt={`Foto de ${name}`} /> : null}
+        <AvatarFallback className="bg-primary/10 text-[10px] font-semibold text-primary">
+          {memberInitials(name) || '?'}
+        </AvatarFallback>
+      </Avatar>
+      <span className="min-w-0 truncate">{name}</span>
+    </span>
+  )
+}
+
+function draftHasFilledInputs(draft: PlaybookDraft) {
+  return Boolean(
+    draft.name.trim() ||
+      draft.visitType.trim() ||
+      draft.description.trim() ||
+      draft.items.length > 0,
+  )
 }
 
 export function PlaybooksPage() {
@@ -103,7 +214,102 @@ export function PlaybooksPage() {
   const [editing, setEditing] = useState<Playbook | null>(null)
   const [draft, setDraft] = useState<PlaybookDraft>(emptyDraft)
   const [formError, setFormError] = useState<string | null>(null)
+  const [confirmRemoveItemId, setConfirmRemoveItemId] = useState<string | null>(null)
+  const [confirmCloseEditor, setConfirmCloseEditor] = useState(false)
+  const [teamMembers, setTeamMembers] = useState<UserProfile[]>([])
+  const [viewMode, setViewMode] = useState<PlaybookViewMode>(() => readPlaybookViewMode())
   const deleteDialog = useConfirmDelete<Playbook>()
+
+  const changeViewMode = (mode: PlaybookViewMode) => {
+    setViewMode(mode)
+    try {
+      localStorage.setItem(PLAYBOOK_VIEW_MODE_KEY, mode)
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const phaseBadges = (playbook: Playbook) =>
+    PLAYBOOK_PHASES.map((phase) => {
+      const count = playbook.items.filter((item) => item.phase === phase.value).length
+      if (!count) return null
+      return (
+        <Badge key={phase.value} variant="outline">
+          {phase.label}: {count}
+        </Badge>
+      )
+    })
+
+  const kindSummary = (playbook: Playbook) =>
+    PLAYBOOK_ITEM_KINDS.map((kind) => {
+      const count = playbook.items.filter((item) => item.kind === kind.value).length
+      return count > 0 ? `${count} ${kind.label.toLowerCase()}${count === 1 ? '' : 's'}` : null
+    })
+      .filter(Boolean)
+      .join(' · ')
+
+  const playbookActionsMenu = (playbook: Playbook) => {
+    if (!canWrite || isClient) return null
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+            aria-label={`Ações de ${playbook.name}`}
+          >
+            <MoreVertical className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => openEdit(playbook)}>
+            <Pencil className="mr-2 h-3.5 w-3.5" />
+            Editar
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            className="text-destructive focus:text-destructive"
+            onClick={() => deleteDialog.requestDelete(playbook)}
+          >
+            <Trash2 className="mr-2 h-3.5 w-3.5" />
+            Excluir
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
+  }
+
+  const kindCounts = (playbook: Playbook) =>
+    PLAYBOOK_ITEM_KINDS.map((kind) => ({
+      ...kind,
+      count: playbook.items.filter((item) => item.kind === kind.value).length,
+    }))
+
+  const removeDraftItem = (itemId: string) => {
+    setDraft((prev) => ({
+      ...prev,
+      items: prev.items
+        .filter((current) => current.id !== itemId)
+        .map((current, order) => ({ ...current, order })),
+    }))
+    setConfirmRemoveItemId(null)
+  }
+
+  const closeEditor = () => {
+    setEditorOpen(false)
+    setConfirmCloseEditor(false)
+    setConfirmRemoveItemId(null)
+    setFormError(null)
+  }
+
+  const requestCloseEditor = () => {
+    if (!draftHasFilledInputs(draft)) {
+      closeEditor()
+      return
+    }
+    setConfirmCloseEditor(true)
+  }
 
   const load = useCallback(async () => {
     if (!user || !activeOrgId) return
@@ -122,10 +328,62 @@ export function PlaybooksPage() {
     void load()
   }, [load])
 
+  useEffect(() => {
+    if (!activeOrgId) {
+      setTeamMembers([])
+      return
+    }
+    let cancelled = false
+    void listOrganizationMembers(activeOrgId)
+      .then(async (members) => {
+        if (cancelled) return
+        const nonClientMembers = members.filter((member) => member.orgRole !== 'client')
+        const profiles = await getUsersByIds(nonClientMembers.map((member) => member.uid))
+        if (cancelled) return
+        const profileByUid = new Map(profiles.map((profile) => [profile.uid, profile]))
+        const companyUsers: UserProfile[] = nonClientMembers
+          .filter((member) => profileByUid.get(member.uid)?.role !== 'admin')
+          .map((member) => {
+            const profile = profileByUid.get(member.uid)
+            return (
+              profile ?? {
+                uid: member.uid,
+                name: member.name,
+                email: member.email,
+                role: 'user' as const,
+              }
+            )
+          })
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+        setTeamMembers(companyUsers)
+      })
+      .catch((error) => {
+        console.error(error)
+        if (!cancelled) setTeamMembers([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeOrgId])
+
+  const assigneeOptions = useMemo(
+    () =>
+      teamMembers.map((member) => ({
+        value: member.uid,
+        searchLabel: `${member.name} ${member.email ?? ''}`,
+        label: (
+          <AssigneeOptionLabel name={member.name} photoURL={member.photoURL} />
+        ),
+      })),
+    [teamMembers],
+  )
+
   const openCreate = () => {
     setEditing(null)
     setDraft(emptyDraft())
     setFormError(null)
+    setConfirmCloseEditor(false)
+    setConfirmRemoveItemId(null)
     setEditorOpen(true)
   }
 
@@ -138,6 +396,8 @@ export function PlaybooksPage() {
       items: playbook.items.map((item, index) => ({ ...item, order: index })),
     })
     setFormError(null)
+    setConfirmCloseEditor(false)
+    setConfirmRemoveItemId(null)
     setEditorOpen(true)
   }
 
@@ -171,6 +431,7 @@ export function PlaybooksPage() {
         title: item.title.trim(),
         description: item.description?.trim() || undefined,
         assigneeName: item.assigneeName?.trim() || undefined,
+        assigneeId: item.assigneeId || undefined,
         location: item.kind === 'activity' ? item.location?.trim() || undefined : undefined,
         startTime: item.kind === 'activity' ? item.startTime || undefined : undefined,
         durationMinutes:
@@ -206,7 +467,7 @@ export function PlaybooksPage() {
         await createPlaybook(user.uid, activeOrgId, payload)
         toast.success('Playbook criado')
       }
-      setEditorOpen(false)
+      closeEditor()
       setEditing(null)
       await load()
     } catch (error) {
@@ -237,7 +498,34 @@ export function PlaybooksPage() {
         title="Playbooks"
         description="Modelos operacionais por tipo de visita. A aplicação na visita entra no dia 2."
         actions={
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {!loading && playbooks.length > 0 ? (
+              <div
+                className="flex items-center gap-1 rounded-lg border bg-muted/30 p-1"
+                aria-label="Modo de visualização"
+              >
+                {(
+                  [
+                    { value: 'cards', label: 'Cards', icon: LayoutGrid },
+                    { value: 'list', label: 'Lista', icon: List },
+                    { value: 'table', label: 'Tabela', icon: Table2 },
+                  ] as const
+                ).map(({ value, label, icon: Icon }) => (
+                  <Button
+                    key={value}
+                    type="button"
+                    variant={viewMode === value ? 'secondary' : 'ghost'}
+                    size="sm"
+                    className="gap-2"
+                    onClick={() => changeViewMode(value)}
+                    aria-pressed={viewMode === value}
+                  >
+                    <Icon className="h-4 w-4" />
+                    <span className="hidden sm:inline">{label}</span>
+                  </Button>
+                ))}
+              </div>
+            ) : null}
             {canWrite && !isClient ? (
               <Button onClick={openCreate}>
                 <Plus className="h-4 w-4" />
@@ -249,9 +537,18 @@ export function PlaybooksPage() {
       />
 
       {loading ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} className="h-36 w-full rounded-xl" />
+        <div
+          className={
+            viewMode === 'cards' ? 'grid gap-4 md:grid-cols-2' : 'space-y-3'
+          }
+        >
+          {Array.from({ length: viewMode === 'cards' ? 4 : 3 }).map((_, index) => (
+            <Skeleton
+              key={index}
+              className={
+                viewMode === 'table' ? 'h-48 w-full rounded-xl' : 'h-36 w-full rounded-xl'
+              }
+            />
           ))}
         </div>
       ) : playbooks.length === 0 ? (
@@ -268,58 +565,491 @@ export function PlaybooksPage() {
             ) : undefined
           }
         />
-      ) : (
+      ) : viewMode === 'cards' ? (
         <div className="grid gap-4 md:grid-cols-2">
-          {playbooks.map((playbook) => (
-            <Card key={playbook.id}>
-              <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
-                <div className="min-w-0 space-y-1">
-                  <CardTitle className="truncate text-base">{playbook.name}</CardTitle>
-                  <p className="text-sm text-muted-foreground">{playbook.visitType}</p>
-                </div>
-                <Badge variant="secondary">{playbook.items.length} itens</Badge>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {playbook.description ? (
-                  <p className="line-clamp-2 text-sm text-muted-foreground">
-                    {playbook.description}
-                  </p>
-                ) : null}
-                <div className="flex flex-wrap gap-1.5">
-                  {PLAYBOOK_PHASES.map((phase) => {
-                    const count = playbook.items.filter((item) => item.phase === phase.value).length
-                    if (!count) return null
-                    return (
-                      <Badge key={phase.value} variant="outline">
-                        {phase.label}: {count}
-                      </Badge>
-                    )
-                  })}
-                </div>
-                {canWrite && !isClient ? (
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="outline" onClick={() => openEdit(playbook)}>
-                      <Pencil className="h-3.5 w-3.5" />
-                      Editar
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => deleteDialog.requestDelete(playbook)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Excluir
-                    </Button>
+          {playbooks.map((playbook) => {
+            const kinds = kindCounts(playbook)
+            const totalItems = playbook.items.length
+            const previewItems = [...playbook.items]
+              .sort((a, b) => a.order - b.order)
+              .slice(0, 4)
+            const remaining = Math.max(0, totalItems - previewItems.length)
+            const assignees = Array.from(
+              new Map(
+                playbook.items
+                  .filter((item) => item.assigneeName || item.assigneeId)
+                  .map((item) => {
+                    const profile = item.assigneeId
+                      ? teamMembers.find((member) => member.uid === item.assigneeId)
+                      : undefined
+                    const name = profile?.name || item.assigneeName || 'Responsável'
+                    const key = item.assigneeId || name
+                    return [key, { id: key, name, photoURL: profile?.photoURL }] as const
+                  }),
+              ).values(),
+            ).slice(0, 4)
+
+            return (
+              <Card
+                key={playbook.id}
+                className="group overflow-hidden border-border/80 transition-shadow hover:shadow-md"
+              >
+                <div className="h-1.5 bg-gradient-to-r from-primary via-brand to-primary/60" />
+                <CardContent className="space-y-4 p-5">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
+                      <ClipboardList className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1.5 pr-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="truncate text-base font-semibold leading-tight">
+                          {playbook.name}
+                        </h3>
+                        {playbookActionsMenu(playbook)}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline" className="font-normal">
+                          {playbookVisitTypeLabel(playbook.visitType)}
+                        </Badge>
+                        <span className="text-xs text-muted-foreground">
+                          {totalItems} {totalItems === 1 ? 'item' : 'itens'}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                ) : null}
-              </CardContent>
-            </Card>
-          ))}
+
+                  {playbook.description ? (
+                    <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+                      {playbook.description}
+                    </p>
+                  ) : null}
+
+                  <div className="grid grid-cols-3 gap-2">
+                    {kinds.map((kind) => {
+                      const Icon =
+                        kind.value === 'task'
+                          ? ListTodo
+                          : kind.value === 'activity'
+                            ? CalendarDays
+                            : FileText
+                      return (
+                        <div
+                          key={kind.value}
+                          className="rounded-lg border border-border/70 bg-muted/25 px-2.5 py-2 text-center"
+                        >
+                          <div className="mx-auto mb-1 flex h-7 w-7 items-center justify-center rounded-full bg-background text-muted-foreground ring-1 ring-border/60">
+                            <Icon className="h-3.5 w-3.5" />
+                          </div>
+                          <p className="text-sm font-semibold tabular-nums">{kind.count}</p>
+                          <p className="truncate text-[11px] text-muted-foreground">
+                            {kind.label}
+                          </p>
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  {assignees.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Responsáveis
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {assignees.map((assignee) => (
+                          <span
+                            key={assignee.id}
+                            className="inline-flex max-w-[10rem] items-center gap-1.5 rounded-full border border-border/70 bg-background px-2 py-0.5 text-xs"
+                            title={assignee.name}
+                          >
+                            <Avatar className="h-4 w-4 shrink-0 ring-1 ring-border/50">
+                              {assignee.photoURL ? (
+                                <AvatarImage src={assignee.photoURL} alt="" />
+                              ) : null}
+                              <AvatarFallback className="bg-primary/10 text-[8px] font-semibold text-primary">
+                                {memberInitials(assignee.name) || '?'}
+                              </AvatarFallback>
+                            </Avatar>
+                            <span className="truncate">{assignee.name}</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {totalItems > 0 ? (
+                    <div className="space-y-2 border-t border-border/60 pt-3">
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Itens essenciais
+                      </p>
+                      <ul className="space-y-2">
+                        {previewItems.map((item) => {
+                          const time = formatStartTime(item.startTime)
+                          const duration = formatDuration(item.durationMinutes)
+                          const assigneeProfile = item.assigneeId
+                            ? teamMembers.find((member) => member.uid === item.assigneeId)
+                            : undefined
+                          const assigneeName =
+                            assigneeProfile?.name || item.assigneeName || null
+                          return (
+                            <li
+                              key={item.id}
+                              className="rounded-lg border border-border/60 bg-muted/15 px-3 py-2.5"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0 space-y-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <Badge variant="secondary" className="font-normal">
+                                      {kindLabel(item.kind)}
+                                    </Badge>
+                                    <Badge variant="outline" className="font-normal">
+                                      {phaseLabel(item.phase)}
+                                    </Badge>
+                                  </div>
+                                  <p className="truncate text-sm font-medium">
+                                    {item.title.trim() || 'Sem título'}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                                <span className="inline-flex items-center gap-1">
+                                  <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+                                  {formatOffset(item.offsetDays)}
+                                </span>
+                                {time ? (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Clock className="h-3.5 w-3.5 shrink-0" />
+                                    {time}
+                                    {duration ? ` · ${duration}` : ''}
+                                  </span>
+                                ) : null}
+                                {assigneeName ? (
+                                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                                    <Avatar className="h-4 w-4 shrink-0 ring-1 ring-border/50">
+                                      {assigneeProfile?.photoURL ? (
+                                        <AvatarImage src={assigneeProfile.photoURL} alt="" />
+                                      ) : null}
+                                      <AvatarFallback className="bg-primary/10 text-[8px] font-semibold text-primary">
+                                        {memberInitials(assigneeName) || '?'}
+                                      </AvatarFallback>
+                                    </Avatar>
+                                    <span className="truncate">{assigneeName}</span>
+                                  </span>
+                                ) : null}
+                                {item.location?.trim() ? (
+                                  <span className="inline-flex min-w-0 items-center gap-1">
+                                    <MapPin className="h-3.5 w-3.5 shrink-0" />
+                                    <span className="truncate">{item.location.trim()}</span>
+                                  </span>
+                                ) : null}
+                              </div>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                      {remaining > 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          +{remaining} {remaining === 1 ? 'item' : 'itens'}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <p className="border-t border-border/60 pt-3 text-xs text-muted-foreground">
+                      Sem itens ainda
+                    </p>
+                  )}
+
+                  {totalItems > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">{phaseBadges(playbook)}</div>
+                  ) : null}
+                </CardContent>
+              </Card>
+            )
+          })}
+        </div>
+      ) : viewMode === 'list' ? (
+        <div className="overflow-hidden rounded-xl border">
+          <ul className="divide-y">
+            {playbooks.map((playbook) => {
+              const kinds = kindCounts(playbook)
+              const totalItems = playbook.items.length
+              const leadItem = [...playbook.items].sort((a, b) => a.order - b.order)[0]
+              const leadTime = leadItem ? formatStartTime(leadItem.startTime) : null
+              const leadDuration = leadItem
+                ? formatDuration(leadItem.durationMinutes)
+                : null
+              const leadAssigneeProfile = leadItem?.assigneeId
+                ? teamMembers.find((member) => member.uid === leadItem.assigneeId)
+                : undefined
+              const leadAssigneeName =
+                leadAssigneeProfile?.name || leadItem?.assigneeName || null
+              const assignees = Array.from(
+                new Map(
+                  playbook.items
+                    .filter((item) => item.assigneeName || item.assigneeId)
+                    .map((item) => {
+                      const profile = item.assigneeId
+                        ? teamMembers.find((member) => member.uid === item.assigneeId)
+                        : undefined
+                      const name = profile?.name || item.assigneeName || 'Responsável'
+                      const key = item.assigneeId || name
+                      return [key, { id: key, name, photoURL: profile?.photoURL }] as const
+                    }),
+                ).values(),
+              ).slice(0, 5)
+
+              return (
+                <li
+                  key={playbook.id}
+                  className="group relative px-4 py-4 transition-colors hover:bg-muted/25"
+                >
+                  <div className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-primary via-brand to-primary/50 opacity-80" />
+                  <div className="flex flex-col gap-3 pl-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                    <div className="flex min-w-0 flex-1 gap-3">
+                      <div className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
+                        <ClipboardList className="h-5 w-5" />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-2.5">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate text-base font-semibold">{playbook.name}</p>
+                            <Badge variant="outline" className="font-normal">
+                              {playbookVisitTypeLabel(playbook.visitType)}
+                            </Badge>
+                            <Badge variant="secondary" className="font-normal">
+                              {totalItems} {totalItems === 1 ? 'item' : 'itens'}
+                            </Badge>
+                          </div>
+                          {playbook.description ? (
+                            <p className="line-clamp-1 text-sm text-muted-foreground">
+                              {playbook.description}
+                            </p>
+                          ) : null}
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {kinds.map((kind) => {
+                            const Icon =
+                              kind.value === 'task'
+                                ? ListTodo
+                                : kind.value === 'activity'
+                                  ? CalendarDays
+                                  : FileText
+                            return (
+                              <span
+                                key={kind.value}
+                                className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-background px-2 py-1 text-xs text-muted-foreground"
+                              >
+                                <Icon className="h-3.5 w-3.5" />
+                                <span className="font-semibold tabular-nums text-foreground">
+                                  {kind.count}
+                                </span>
+                                {kind.label}
+                              </span>
+                            )
+                          })}
+                        </div>
+
+                        {assignees.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex -space-x-1.5">
+                              {assignees.map((assignee) => (
+                                <Avatar
+                                  key={assignee.id}
+                                  className="h-6 w-6 ring-2 ring-background"
+                                  title={assignee.name}
+                                >
+                                  {assignee.photoURL ? (
+                                    <AvatarImage src={assignee.photoURL} alt="" />
+                                  ) : null}
+                                  <AvatarFallback className="bg-primary/10 text-[9px] font-semibold text-primary">
+                                    {memberInitials(assignee.name) || '?'}
+                                  </AvatarFallback>
+                                </Avatar>
+                              ))}
+                            </div>
+                            <p className="truncate text-xs text-muted-foreground">
+                              {assignees.map((assignee) => assignee.name).join(', ')}
+                            </p>
+                          </div>
+                        ) : null}
+
+                        {leadItem ? (
+                          <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                                Próximo
+                              </span>
+                              <Badge variant="secondary" className="font-normal">
+                                {kindLabel(leadItem.kind)}
+                              </Badge>
+                              <p className="truncate text-sm font-medium">
+                                {leadItem.title.trim() || 'Sem título'}
+                              </p>
+                            </div>
+                            <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                              <span className="inline-flex items-center gap-1">
+                                <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+                                {formatOffset(leadItem.offsetDays)}
+                              </span>
+                              {leadTime ? (
+                                <span className="inline-flex items-center gap-1">
+                                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                                  {leadTime}
+                                  {leadDuration ? ` · ${leadDuration}` : ''}
+                                </span>
+                              ) : null}
+                              {leadAssigneeName ? (
+                                <span className="inline-flex min-w-0 items-center gap-1.5">
+                                  <Avatar className="h-4 w-4 shrink-0 ring-1 ring-border/50">
+                                    {leadAssigneeProfile?.photoURL ? (
+                                      <AvatarImage
+                                        src={leadAssigneeProfile.photoURL}
+                                        alt=""
+                                      />
+                                    ) : null}
+                                    <AvatarFallback className="bg-primary/10 text-[8px] font-semibold text-primary">
+                                      {memberInitials(leadAssigneeName) || '?'}
+                                    </AvatarFallback>
+                                  </Avatar>
+                                  <span className="truncate">{leadAssigneeName}</span>
+                                </span>
+                              ) : null}
+                              {leadItem.location?.trim() ? (
+                                <span className="inline-flex min-w-0 items-center gap-1">
+                                  <MapPin className="h-3.5 w-3.5 shrink-0" />
+                                  <span className="truncate">{leadItem.location.trim()}</span>
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        ) : null}
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {totalItems > 0 ? phaseBadges(playbook) : null}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-start justify-end sm:pt-0.5">
+                      {playbookActionsMenu(playbook)}
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-xl border">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead className="border-b bg-muted/40 text-left">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Nome</th>
+                  <th className="px-4 py-3 font-medium">Tipo de visita</th>
+                  <th className="px-4 py-3 font-medium">Itens</th>
+                  <th className="px-4 py-3 font-medium">Fases</th>
+                  <th className="px-4 py-3 font-medium">Composição</th>
+                  {canWrite && !isClient ? (
+                    <th className="px-4 py-3 text-center font-medium">Ações</th>
+                  ) : null}
+                </tr>
+              </thead>
+              <tbody>
+                {playbooks.map((playbook) => (
+                  <tr key={playbook.id} className="border-b last:border-0 hover:bg-muted/30">
+                    <td className="px-4 py-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="font-medium">{playbook.name}</p>
+                        {playbook.description ? (
+                          <p className="line-clamp-1 text-xs text-muted-foreground">
+                            {playbook.description}
+                          </p>
+                        ) : null}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                      {playbookVisitTypeLabel(playbook.visitType)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <Badge variant="secondary">{playbook.items.length}</Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap gap-1.5">{phaseBadges(playbook)}</div>
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground">
+                      {kindSummary(playbook) || '—'}
+                    </td>
+                    {canWrite && !isClient ? (
+                      <td className="px-4 py-3">
+                        <div className="flex justify-center">{playbookActionsMenu(playbook)}</div>
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
-      <Dialog open={editorOpen} onOpenChange={setEditorOpen}>
-        <DialogContent className="max-w-3xl">
+      <Dialog
+        open={editorOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            requestCloseEditor()
+            return
+          }
+          setEditorOpen(true)
+        }}
+      >
+        <DialogContent className="max-w-3xl" closeClassName="hidden">
+          <Popover
+            open={confirmCloseEditor}
+            onOpenChange={(open) => {
+              if (!open) setConfirmCloseEditor(false)
+            }}
+          >
+            <PopoverAnchor asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="absolute right-4 top-4 z-10 h-7 w-7 opacity-70 hover:opacity-100"
+                onClick={requestCloseEditor}
+                aria-label="Fechar"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </PopoverAnchor>
+            <PopoverContent align="end" side="bottom" className="w-64 space-y-3 p-3">
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Descartar este playbook?</p>
+                <p className="text-xs text-muted-foreground">
+                  Os dados preenchidos serão perdidos.
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setConfirmCloseEditor(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  onClick={closeEditor}
+                >
+                  Descartar
+                </Button>
+              </div>
+            </PopoverContent>
+          </Popover>
+
           <DialogHeader>
             <DialogTitle>{editing ? 'Editar playbook' : 'Novo playbook'}</DialogTitle>
             <DialogDescription>
@@ -339,14 +1069,29 @@ export function PlaybooksPage() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="playbook-type">Tipo de visita</Label>
-              <Input
-                id="playbook-type"
-                value={draft.visitType}
-                onChange={(event) =>
-                  setDraft((prev) => ({ ...prev, visitType: event.target.value }))
+              <Select
+                value={draft.visitType || undefined}
+                onValueChange={(value) =>
+                  setDraft((prev) => ({ ...prev, visitType: value }))
                 }
-                placeholder="Institucional"
-              />
+              >
+                <SelectTrigger id="playbook-type">
+                  <SelectValue placeholder="Selecione o tipo" />
+                </SelectTrigger>
+                <SelectContent>
+                  {VISIT_EVENT_KINDS.map((kind) => (
+                    <SelectItem key={kind} value={kind}>
+                      {visitEventKindLabel(kind)}
+                    </SelectItem>
+                  ))}
+                  {draft.visitType &&
+                  !(VISIT_EVENT_KINDS as string[]).includes(draft.visitType) ? (
+                    <SelectItem value={draft.visitType}>
+                      {draft.visitType}
+                    </SelectItem>
+                  ) : null}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="playbook-description">Descrição</Label>
@@ -419,23 +1164,61 @@ export function PlaybooksPage() {
                         >
                           <ChevronDown className="h-4 w-4" />
                         </Button>
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          className="h-8 w-8"
-                          onClick={() =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              items: prev.items
-                                .filter((current) => current.id !== item.id)
-                                .map((current, order) => ({ ...current, order })),
-                            }))
-                          }
-                          aria-label="Remover item"
+                        <Popover
+                          open={confirmRemoveItemId === item.id}
+                          onOpenChange={(open) => {
+                            if (!open) setConfirmRemoveItemId(null)
+                          }}
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                          <PopoverAnchor asChild>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                              onClick={() => {
+                                if (!itemHasFilledInputs(item)) {
+                                  removeDraftItem(item.id)
+                                  return
+                                }
+                                setConfirmRemoveItemId(item.id)
+                              }}
+                              aria-label="Remover item"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </PopoverAnchor>
+                          <PopoverContent
+                            align="end"
+                            side="top"
+                            className="w-64 space-y-3 p-3"
+                          >
+                            <div className="space-y-1">
+                              <p className="text-sm font-medium">Remover este item?</p>
+                              <p className="text-xs text-muted-foreground">
+                                Os dados preenchidos serão perdidos.
+                              </p>
+                            </div>
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setConfirmRemoveItemId(null)}
+                              >
+                                Cancelar
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => removeDraftItem(item.id)}
+                              >
+                                Remover
+                              </Button>
+                            </div>
+                          </PopoverContent>
+                        </Popover>
                       </div>
                     </div>
 
@@ -507,13 +1290,60 @@ export function PlaybooksPage() {
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor={`item-assignee-${item.id}`}>Responsável</Label>
-                        <Input
+                        <AppSelect
                           id={`item-assignee-${item.id}`}
-                          value={item.assigneeName ?? ''}
-                          onChange={(event) =>
-                            updateItem(item.id, { assigneeName: event.target.value })
+                          searchable
+                          searchPlaceholder="Buscar funcionário…"
+                          placeholder="Selecionar responsável"
+                          emptyMessage="Nenhum funcionário na empresa."
+                          value={
+                            item.assigneeId ||
+                            teamMembers.find((member) => member.name === item.assigneeName)
+                              ?.uid ||
+                            (item.assigneeName ? `_legacy:${item.assigneeName}` : '_none')
                           }
-                          placeholder="Nome livre"
+                          onValueChange={(value) => {
+                            if (value === '_none') {
+                              updateItem(item.id, {
+                                assigneeId: undefined,
+                                assigneeName: undefined,
+                              })
+                              return
+                            }
+                            if (value.startsWith('_legacy:')) {
+                              updateItem(item.id, {
+                                assigneeId: undefined,
+                                assigneeName: value.slice('_legacy:'.length),
+                              })
+                              return
+                            }
+                            const member = teamMembers.find((entry) => entry.uid === value)
+                            updateItem(item.id, {
+                              assigneeId: value,
+                              assigneeName: member?.name ?? value,
+                            })
+                          }}
+                          leadingOption={{
+                            value: '_none',
+                            label: 'Sem responsável',
+                            searchLabel: 'Sem responsável',
+                          }}
+                          options={[
+                            ...(item.assigneeName &&
+                            !item.assigneeId &&
+                            !teamMembers.some((member) => member.name === item.assigneeName)
+                              ? [
+                                  {
+                                    value: `_legacy:${item.assigneeName}`,
+                                    searchLabel: item.assigneeName,
+                                    label: (
+                                      <AssigneeOptionLabel name={item.assigneeName} />
+                                    ),
+                                  },
+                                ]
+                              : []),
+                            ...assigneeOptions,
+                          ]}
                         />
                       </div>
                       {item.kind === 'activity' ? (
@@ -601,7 +1431,7 @@ export function PlaybooksPage() {
           {formError ? <p className="text-sm text-destructive">{formError}</p> : null}
 
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setEditorOpen(false)}>
+            <Button type="button" variant="outline" onClick={requestCloseEditor}>
               Cancelar
             </Button>
             <Button type="button" onClick={() => void handleSave()} disabled={saving}>

@@ -142,6 +142,7 @@ export function SettingsPage() {
     if (!result) return
     if (result === 'connected') {
       toast.success('Google Calendar conectado')
+      void loadCalendar()
     } else {
       const reason = searchParams.get('reason') ?? ''
       toast.error(CALENDAR_ERROR_MESSAGES[reason] ?? 'Não foi possível conectar o Google Calendar.')
@@ -150,7 +151,7 @@ export function SettingsPage() {
     next.delete('calendar')
     next.delete('reason')
     setSearchParams(next, { replace: true })
-  }, [searchParams, setSearchParams])
+  }, [searchParams, setSearchParams, loadCalendar])
 
   const handleConnectGoogle = async () => {
     setCalendarBusy(true)
@@ -236,8 +237,8 @@ export function SettingsPage() {
         description="Gerencie seu perfil, aparência e segurança."
       />
 
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Card>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card className="flex h-full flex-col">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <KeyRound className="h-5 w-5" />
@@ -247,13 +248,14 @@ export function SettingsPage() {
               Proteja o acesso à sua conta.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="flex flex-1 flex-col justify-between gap-4 space-y-0">
             <p className="text-sm text-muted-foreground">
               Enviaremos um link para <strong>{profile?.email}</strong> com
               instruções para criar uma nova senha.
             </p>
             <Button
               variant="outline"
+              className="w-fit"
               onClick={() => void handleResetPassword()}
               disabled={sendingReset || !profile?.email}
             >
@@ -262,12 +264,12 @@ export function SettingsPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="flex h-full flex-col">
           <CardHeader>
             <CardTitle>Aparência</CardTitle>
             <CardDescription>Escolha o tema da interface.</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-1 flex-col">
             <div className="grid grid-cols-3 gap-3">
               {THEME_OPTIONS.map(({ value, label, icon: Icon }) => {
                 const selected = theme === value
@@ -303,7 +305,7 @@ export function SettingsPage() {
         </Card>
 
         {!isClient ? (
-          <Card>
+          <Card className="flex h-full flex-col">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Trash2 className="h-5 w-5" />
@@ -313,7 +315,7 @@ export function SettingsPage() {
                 Itens excluídos ficam disponíveis por {TRASH_RETENTION_DAYS} dias.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="flex flex-1 flex-col justify-between gap-4 space-y-0">
               <p className="text-sm text-muted-foreground">
                 {isMasterConsole
                   ? 'Pastas de clientes excluídas podem ser restauradas ou apagadas permanentemente.'
@@ -321,7 +323,7 @@ export function SettingsPage() {
               </p>
               <Button
                 asChild
-                className="bg-red-300 text-red-900 hover:bg-red-200"
+                className="w-fit bg-red-300 text-red-900 hover:bg-red-200"
               >
                 <Link to={isMasterConsole ? '/empresas/lixeira' : '/configuracoes/lixeira'}>
                   <Trash2 className="h-4 w-4" />
@@ -332,7 +334,7 @@ export function SettingsPage() {
           </Card>
         ) : null}
 
-        <Card>
+        <Card className="flex h-full flex-col">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Bell className="h-5 w-5" />
@@ -342,8 +344,8 @@ export function SettingsPage() {
               Histórico do sino e preferências de alertas no app e por e-mail.
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <Button asChild>
+          <CardContent className="flex flex-1 flex-col justify-end">
+            <Button asChild className="w-fit">
               <Link to="/configuracoes/notificacoes">
                 <Bell className="h-4 w-4" />
                 Abrir notificações
@@ -353,7 +355,7 @@ export function SettingsPage() {
         </Card>
 
         {canManageWhitelabel(isAdmin, isOrgAdmin) && activeOrgId ? (
-          <Card>
+          <Card className="flex h-full flex-col">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <ImagePlus className="h-5 w-5" />
@@ -361,7 +363,7 @@ export function SettingsPage() {
               </CardTitle>
               <CardDescription>Logo da pasta no CRM e no portal.</CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="flex flex-1 flex-col justify-end">
               <button
                 type="button"
                 onClick={() => setLogoModalOpen(true)}
@@ -383,7 +385,7 @@ export function SettingsPage() {
           </Card>
         ) : null}
 
-        <Card>
+        <Card className="flex h-full flex-col">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <CalendarDays className="h-5 w-5" />
@@ -393,7 +395,7 @@ export function SettingsPage() {
               Envie as atividades da programação para a sua agenda pessoal.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="flex flex-1 flex-col justify-between gap-3 space-y-0">
             {isClient ? (
               <p className="text-sm text-muted-foreground">
                 A conexão com calendários externos é feita pela equipe organizadora.
@@ -449,7 +451,7 @@ export function SettingsPage() {
         </Card>
 
         {!isClient ? (
-          <Card>
+          <Card className="flex h-full flex-col">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Mail className="h-5 w-5" />
@@ -457,8 +459,8 @@ export function SettingsPage() {
               </CardTitle>
               <CardDescription>Envios recentes (resumo, convites e alertas).</CardDescription>
             </CardHeader>
-            <CardContent>
-              <Button asChild>
+            <CardContent className="flex flex-1 flex-col justify-end">
+              <Button asChild className="w-fit">
                 <Link to="/configuracoes/emails">
                   <Mail className="h-4 w-4" />
                   Abrir log de e-mails

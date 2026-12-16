@@ -307,6 +307,7 @@ export const playbookItemSchema = z.object({
     .enum(['contrato', 'boarding', 'briefing', 'comprovante', 'programacao', 'outro'])
     .optional(),
   assigneeName: z.string().optional(),
+  assigneeId: z.string().optional(),
   order: z.coerce.number().int(),
 })
 

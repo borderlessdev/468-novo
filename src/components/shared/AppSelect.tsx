@@ -198,7 +198,7 @@ function SearchableAppSelect({
             triggerClassName,
           )}
         >
-          <span className="min-w-0 flex-1 truncate text-left">
+          <span className="min-w-0 flex-1 overflow-hidden text-left">
             {selected ? selected.label : placeholder}
           </span>
           <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
@@ -275,7 +275,7 @@ function SearchableAppSelect({
                       <Check className="h-4 w-4" />
                     </span>
                   ) : null}
-                  <span className="truncate">{option.label}</span>
+                  <span className="min-w-0 flex-1 overflow-hidden">{option.label}</span>
                 </button>
               )
             })

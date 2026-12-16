@@ -15,6 +15,7 @@ import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { GuestPortalPage } from '@/pages/GuestPortalPage'
 import { CommunityConfirmationPage } from '@/pages/CommunityConfirmationPage'
 import { BudgetEmailConfirmPage } from '@/pages/BudgetEmailConfirmPage'
+import { PrivacyPolicyPage } from '@/pages/PrivacyPolicyPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { OperationsPage } from '@/pages/OperationsPage'
 import { VisitDetailPage } from '@/pages/VisitDetailPage'
@@ -72,6 +73,7 @@ export default function App() {
             <Route path="/recuperar-senha" element={<ResetPasswordPage />} />
           </Route>
 
+          <Route path="/privacidade" element={<PrivacyPolicyPage />} />
           <Route path="/portal/:token" element={<GuestPortalPage />} />
           <Route path="/confirmar-presenca/:token" element={<CommunityConfirmationPage />} />
           <Route path="/confirmar-orcamento/:token" element={<BudgetEmailConfirmPage />} />

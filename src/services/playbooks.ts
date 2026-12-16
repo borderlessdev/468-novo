@@ -70,6 +70,7 @@ function mapItem(value: unknown, index: number): PlaybookItem | null {
     location: data.location ? String(data.location) : undefined,
     documentCategory: kind === 'document' ? (documentCategory ?? 'outro') : undefined,
     assigneeName: data.assigneeName ? String(data.assigneeName) : undefined,
+    assigneeId: data.assigneeId ? String(data.assigneeId) : undefined,
     order: Number.isFinite(Number(data.order)) ? Number(data.order) : index,
   }
 }
@@ -90,6 +91,7 @@ function serializeItems(items: PlaybookItem[]): Record<string, unknown>[] {
       location: item.kind === 'activity' ? (item.location ?? null) : null,
       documentCategory: item.kind === 'document' ? (item.documentCategory ?? 'outro') : null,
       assigneeName: item.assigneeName ?? null,
+      assigneeId: item.assigneeId ?? null,
       order: index,
     }))
 }

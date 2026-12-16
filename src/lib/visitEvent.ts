@@ -96,6 +96,15 @@ export function visitEventScopeLabel(scope?: VisitEventScope | null): string {
   }
 }
 
+/** Rótulo do tipo salvo em playbook (kind canônico ou texto legado). */
+export function playbookVisitTypeLabel(visitType?: string | null): string {
+  if (!visitType) return ''
+  if ((VISIT_EVENT_KINDS as string[]).includes(visitType)) {
+    return visitEventKindLabel(visitType as VisitEventKind)
+  }
+  return visitType
+}
+
 /** Rótulo completo para listagens (ex.: "Visita VIP · Comercial"). */
 export function visitEventLabel(visit: Pick<Visit, 'eventKind' | 'vipSubtype' | 'eventScope'>): string {
   if (!visit.eventKind) return visitEventKindLabel(null)
