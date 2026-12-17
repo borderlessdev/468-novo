@@ -124,7 +124,9 @@ function visitorPayloadFromDraft(draft: Draft): Record<string, unknown> {
     cpf: draftString(draft, 'cpf') || null,
     company: draftString(draft, 'company') || null,
     role: draftString(draft, 'role') || null,
-    nationality: draftString(draft, 'nationality') || null,
+    costCenter: draftString(draft, 'costCenter') || null,
+    country: draftString(draft, 'country') || null,
+    nationality: draftString(draft, 'nationality') || null
     sex: draftString(draft, 'sex') || null,
     birthDate: draftString(draft, 'birthDate') || null,
     phone: draftString(draft, 'phone') || null,

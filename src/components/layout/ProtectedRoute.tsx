@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation, useNavigate, useSearchParams } from 'rea
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
 import { useOrg } from '@/contexts/OrgContext'
-import { clientHomePath, isNavAllowed } from '@/lib/access'
+import { clientHomePath, clientPostInvitePath, isNavAllowed } from '@/lib/access'
 import { clearPendingInviteToken, resolveInviteToken } from '@/lib/inviteSession'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -135,7 +135,7 @@ export function ProtectedRoute() {
         next.delete('invite')
         setSearchParams(next, { replace: true })
         if (joined.visitId) {
-          navigate(`/planejamento?visita=${encodeURIComponent(joined.visitId)}`, { replace: true })
+          navigate(clientPostInvitePath(joined.visitId), { replace: true })
         }
       } catch (error) {
         if (cancelled) return
@@ -309,7 +309,7 @@ export function ProtectedRoute() {
         )
         setInviteInput('')
         if (joined.visitId) {
-          navigate(`/planejamento?visita=${encodeURIComponent(joined.visitId)}`, { replace: true })
+          navigate(clientPostInvitePath(joined.visitId), { replace: true })
         }
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Não foi possível vincular')

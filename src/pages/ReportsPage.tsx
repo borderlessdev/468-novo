@@ -1,18 +1,18 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { jsPDF } from 'jspdf'
 import { toast } from 'sonner'
 import {
   BarChart3,
   CalendarDays,
-  ChevronDown,
   DollarSign,
-  Download,
   FileText,
   MapPin,
   Users,
 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { CyclePeriodFields } from '@/components/shared/CyclePeriodFields'
+import { ValeBarChart } from '@/components/vale/ValeBarChart'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -21,12 +21,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -36,6 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/AuthContext'
 import { useOrg } from '@/contexts/OrgContext'
 import { useCyclePeriod } from '@/hooks/useCyclePeriod'
@@ -43,9 +38,10 @@ import {
   visitEventKindLabel,
   visitEventLabel,
   visitEventScopeLabel,
+  visitOverlapsPeriod,
   visitVipSubtypeLabel,
 } from '@/lib/visitEvent'
-import { downloadCsv, formatCurrency, formatDate } from '@/lib/utils'
+import { cn, downloadCsv, formatCurrency, formatDate } from '@/lib/utils'
 import {
   exportRecordsPdf,
   exportTable,
@@ -66,12 +62,32 @@ import { listVisits } from '@/services/visits'
 import { listVisitors } from '@/services/visitors'
 import { listFinanceItemsByOwner } from '@/services/finance'
 import { BudgetComparisonReport } from '@/features/budgets/BudgetComparisonReport'
+import { ExportMenu } from '@/features/reports/ExportMenu'
 import { PvHistoryImportCard } from '@/features/reports/PvHistoryImportCard'
 import {
   listVisitIdsForVisitor,
   listVisitVisitors,
 } from '@/services/visitVisitors'
 import type { FinanceItem, Visit, VisitEventKind, Visitor } from '@/types'
+
+type ReportsTab = 'operacional' | 'visitantes' | 'financeiro'
+
+const TAB_OPTIONS: { value: ReportsTab; label: string }[] = [
+  { value: 'operacional', label: 'Operacional' },
+  { value: 'visitantes', label: 'Visitantes' },
+  { value: 'financeiro', label: 'Financeiro' },
+]
+
+const CHART_COLORS = [
+  '#0F2F2A',
+  '#3D9B87',
+  '#1A5C52',
+  '#6BB8A8',
+  '#0B2623',
+  '#247A6C',
+  '#4A8F82',
+  '#8FCFC3',
+]
 
 function visitorCreatedIso(visitor: Visitor): string | null {
   const raw = visitor.createdAt
@@ -86,9 +102,17 @@ function visitorCreatedIso(visitor: Visitor): string | null {
   return date.toISOString().slice(0, 10)
 }
 
+function parseTab(value: string | null): ReportsTab {
+  if (value === 'visitantes' || value === 'financeiro' || value === 'operacional') {
+    return value
+  }
+  return 'operacional'
+}
+
 export function ReportsPage() {
   const { user, isPlatformAdmin, role, canWrite } = useAuth()
   const { activeOrgId, activeOrg } = useOrg()
+  const [searchParams, setSearchParams] = useSearchParams()
   const isValeOrg = usesValeDashboard(activeOrg)
   const valeHeaders: string[] = isValeOrg ? [...VALE_EXPORT_HEADERS] : []
   const valeColumns = (visit: Visit): string[] => (isValeOrg ? valeExportColumns(visit) : [])
@@ -105,6 +129,7 @@ export function ReportsPage() {
   const [visits, setVisits] = useState<Visit[]>([])
   const [visitors, setVisitors] = useState<Visitor[]>([])
   const [financeItems, setFinanceItems] = useState<FinanceItem[]>([])
+  const [loading, setLoading] = useState(true)
   const [nfStart, setNfStart] = useState('')
   const [nfEnd, setNfEnd] = useState('')
   const [nfStatus, setNfStatus] = useState('todos')
@@ -112,9 +137,23 @@ export function ReportsPage() {
   const [visitorSearch, setVisitorSearch] = useState('')
   const [visitorHistory, setVisitorHistory] = useState<Visit[]>([])
   const [loadingHistory, setLoadingHistory] = useState(false)
+  const [visitCountByVisitorId, setVisitCountByVisitorId] = useState<Record<string, number>>(
+    {},
+  )
+  const [loadingRecurring, setLoadingRecurring] = useState(false)
+
+  const activeTab = parseTab(searchParams.get('tab'))
+
+  const setActiveTab = (tab: ReportsTab) => {
+    const next = new URLSearchParams(searchParams)
+    if (tab === 'operacional') next.delete('tab')
+    else next.set('tab', tab)
+    setSearchParams(next, { replace: true })
+  }
 
   const load = useCallback(async () => {
     if (!user || !activeOrgId) return
+    setLoading(true)
     try {
       const visitsData = await listVisits(activeOrgId, user.uid, isPlatformAdmin, role)
       const [visitorsData, financeData] = await Promise.all([
@@ -127,12 +166,50 @@ export function ReportsPage() {
     } catch (error) {
       console.error(error)
       toast.error('Erro ao carregar dados dos relatórios')
+    } finally {
+      setLoading(false)
     }
   }, [user, activeOrgId, isPlatformAdmin, role])
 
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    if (!user || visits.length === 0) {
+      setVisitCountByVisitorId({})
+      return
+    }
+    let cancelled = false
+    setLoadingRecurring(true)
+    void (async () => {
+      try {
+        const counts = new Map<string, number>()
+        await Promise.all(
+          visits.map(async (visit) => {
+            const links = await listVisitVisitors(visit.id, user.uid, isPlatformAdmin)
+            for (const link of links) {
+              counts.set(link.visitorId, (counts.get(link.visitorId) ?? 0) + 1)
+            }
+          }),
+        )
+        if (cancelled) return
+        const next: Record<string, number> = {}
+        counts.forEach((value, key) => {
+          next[key] = value
+        })
+        setVisitCountByVisitorId(next)
+      } catch (error) {
+        console.error(error)
+        if (!cancelled) setVisitCountByVisitorId({})
+      } finally {
+        if (!cancelled) setLoadingRecurring(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [user, visits, isPlatformAdmin])
 
   const visitorsInCycle = useMemo(() => {
     return visitors.filter((visitor) => {
@@ -201,6 +278,130 @@ export function ReportsPage() {
     range.startIso,
     range.endIso,
   ])
+
+  const cycleOperationalVisits = useMemo(
+    () => operationalVisitsInCycle(visits, range.startIso, range.endIso),
+    [visits, range.startIso, range.endIso],
+  )
+
+  const cycleVisitIdSet = useMemo(() => {
+    const ids = new Set<string>()
+    for (const visit of visits) {
+      if (visitOverlapsPeriod(visit, range.startIso, range.endIso)) ids.add(visit.id)
+    }
+    return ids
+  }, [visits, range.startIso, range.endIso])
+
+  const visitsInCycleByStart = useMemo(
+    () =>
+      visits.filter(
+        (visit) => visit.startDate >= range.startIso && visit.startDate <= range.endIso,
+      ),
+    [visits, range.startIso, range.endIso],
+  )
+
+  const cycleSpend = useMemo(
+    () =>
+      financeItems
+        .filter((item) => cycleVisitIdSet.has(item.visitId))
+        .reduce((sum, item) => sum + (item.serviceValue ?? 0), 0),
+    [financeItems, cycleVisitIdSet],
+  )
+
+  const pendingNfCount = useMemo(
+    () =>
+      financeItems.filter(
+        (item) => Boolean(item.nfDueDate) && item.nfPaid !== true && !item.nfReceived,
+      ).length,
+    [financeItems],
+  )
+
+  const nfFilteredItems = useMemo(
+    () =>
+      financeItems.filter((item) => {
+        if (!item.nfDueDate) return false
+        if (nfStart && item.nfDueDate < nfStart) return false
+        if (nfEnd && item.nfDueDate > nfEnd) return false
+        if (nfStatus === 'paga' && item.nfPaid !== true) return false
+        if (nfStatus === 'recebida' && (!item.nfReceived || item.nfPaid === true)) return false
+        if (nfStatus === 'pendente' && (item.nfReceived || item.nfPaid === true)) return false
+        return true
+      }),
+    [financeItems, nfStart, nfEnd, nfStatus],
+  )
+
+  const countKindVisits = (kind: VisitEventKind, onlyCommercial = false) =>
+    visitsInCycleByStart.filter(
+      (visit) =>
+        visit.eventKind === kind && (!onlyCommercial || visit.vipSubtype === 'comercial'),
+    ).length
+
+  const stateDistribution = useMemo(
+    () => visitsByState(cycleOperationalVisits),
+    [cycleOperationalVisits],
+  )
+
+  const vpDistribution = useMemo(
+    () => (isValeOrg ? visitsByVp(cycleOperationalVisits) : []),
+    [isValeOrg, cycleOperationalVisits],
+  )
+
+  const stateChartRows = useMemo(
+    () =>
+      stateDistribution
+        .filter((row) => row.total > 0)
+        .slice(0, 10)
+        .map((row, index) => ({
+          key: row.label,
+          label: row.label.length > 14 ? `${row.label.slice(0, 12)}…` : row.label,
+          tooltipLabel: row.label,
+          value: row.total,
+          color: CHART_COLORS[index % CHART_COLORS.length],
+        })),
+    [stateDistribution],
+  )
+
+  const vpChartRows = useMemo(
+    () =>
+      vpDistribution
+        .filter((row) => row.total > 0)
+        .slice(0, 10)
+        .map((row, index) => ({
+          key: row.label,
+          label: row.label.length > 18 ? `${row.label.slice(0, 16)}…` : row.label,
+          tooltipLabel: row.label,
+          value: row.total,
+          color: CHART_COLORS[index % CHART_COLORS.length],
+        })),
+    [vpDistribution],
+  )
+
+  const spendByStateCount = useMemo(() => {
+    const byState = new Map<string, number>()
+    financeItems.forEach((item) => {
+      const visit = visits.find((v) => v.id === item.visitId)
+      const state = visit?.state || 'N/A'
+      byState.set(state, (byState.get(state) ?? 0) + (item.serviceValue ?? 0))
+    })
+    return byState.size
+  }, [financeItems, visits])
+
+  const spendByCategoryCount = useMemo(() => {
+    const byService = new Set(financeItems.map((item) => item.serviceName))
+    return byService.size
+  }, [financeItems])
+
+  const recurringVisitors = useMemo(
+    () =>
+      visitors
+        .map((visitor) => ({
+          visitor,
+          count: visitCountByVisitorId[visitor.id] ?? 0,
+        }))
+        .filter((item) => item.count > 1)
+        .sort((a, b) => b.count - a.count || a.visitor.name.localeCompare(b.visitor.name)),
+    [visitors, visitCountByVisitorId],
+  )
 
   const getVisitorReportRows = () => {
     if (visitorFilterId !== 'todos' && visitorHistory.length > 0) {
@@ -276,25 +477,15 @@ export function ReportsPage() {
   }
 
   const getNfReportRows = () => {
-    const items = financeItems.filter((item) => {
-      if (!item.nfDueDate) return false
-      if (nfStart && item.nfDueDate < nfStart) return false
-      if (nfEnd && item.nfDueDate > nfEnd) return false
-      if (nfStatus === 'recebida' && !item.nfReceived) return false
-      if (nfStatus === 'pendente' && item.nfReceived) return false
-      return true
-    })
-
-    const headers = ['Serviço', 'Valor', 'Empresa', 'NF recebida', 'Vencimento', 'Visita']
-    const rows = items.map((item) => [
+    const headers = ['Serviço', 'Valor', 'Empresa', 'Status NF', 'Vencimento', 'Visita']
+    const rows = nfFilteredItems.map((item) => [
       item.serviceName,
       String(item.serviceValue ?? 0),
       item.winningCompany ?? '',
-      item.nfReceived ? 'Sim' : 'Não',
+      item.nfPaid ? 'Paga' : item.nfReceived ? 'Recebida' : 'Pendente',
       formatDate(item.nfDueDate!),
       visits.find((v) => v.id === item.visitId)?.title ?? item.visitId,
     ])
-
     return { headers, rows }
   }
 
@@ -310,9 +501,11 @@ export function ReportsPage() {
   }
 
   const exportMonthVisits = (asPdf = false) => {
-    const rows = visits.filter(
-      (v) => v.startDate >= range.startIso && v.startDate <= range.endIso,
-    )
+    const rows = visitsInCycleByStart
+    if (rows.length === 0) {
+      toast.message('Nenhuma visita neste ciclo para exportar')
+      return
+    }
     if (asPdf && isValeOrg) {
       exportRecordsPdf({
         filenameBase: 'visitas-do-ciclo',
@@ -372,13 +565,14 @@ export function ReportsPage() {
     options?: { onlyCommercial?: boolean },
   ) => {
     const onlyCommercial = options?.onlyCommercial === true
-    const rows = visits.filter(
+    const rows = visitsInCycleByStart.filter(
       (v) =>
-        v.startDate >= range.startIso &&
-        v.startDate <= range.endIso &&
-        v.eventKind === kind &&
-        (!onlyCommercial || v.vipSubtype === 'comercial'),
+        v.eventKind === kind && (!onlyCommercial || v.vipSubtype === 'comercial'),
     )
+    if (rows.length === 0) {
+      toast.message('Nada para exportar neste filtro')
+      return
+    }
     const kindLabel = onlyCommercial
       ? 'Visitas VIP comerciais'
       : visitEventKindLabel(kind)
@@ -449,11 +643,6 @@ export function ReportsPage() {
     )
   }
 
-  const cycleOperationalVisits = useMemo(
-    () => operationalVisitsInCycle(visits, range.startIso, range.endIso),
-    [visits, range.startIso, range.endIso],
-  )
-
   const exportDistribution = (
     options: {
       title: string
@@ -488,7 +677,12 @@ export function ReportsPage() {
           String(row.realized),
           String(row.pending),
         ]),
-        ['Total', String(total), String(rows.reduce((s, r) => s + r.realized, 0)), String(rows.reduce((s, r) => s + r.pending, 0))],
+        [
+          'Total',
+          String(total),
+          String(rows.reduce((s, r) => s + r.realized, 0)),
+          String(rows.reduce((s, r) => s + r.pending, 0)),
+        ],
       ])
     }
     toast.success(asPdf ? 'PDF exportado' : 'CSV exportado')
@@ -560,42 +754,39 @@ export function ReportsPage() {
   }
 
   const exportRecurringVisitors = async (asPdf = false) => {
-    const counts = new Map<string, number>()
-    await Promise.all(
-      visits.map(async (visit) => {
-        const links = await listVisitVisitors(visit.id, user!.uid, isPlatformAdmin)
-        links.forEach((link) => {
-          counts.set(link.visitorId, (counts.get(link.visitorId) ?? 0) + 1)
-        })
-      }),
-    )
-    const recurring = visitors
-      .map((visitor) => ({
-        visitor,
-        count: counts.get(visitor.id) ?? 0,
-      }))
-      .filter((item) => item.count > 1)
+    const recurring = recurringVisitors
+    if (recurring.length === 0) {
+      toast.message('Nenhum visitante recorrente', {
+        description:
+          'Só entram quem está vinculado a mais de uma visita. O KPI “Visitantes no ciclo” conta cadastros, não recorrência.',
+      })
+      return
+    }
 
     if (asPdf) {
-      const doc = new jsPDF()
-      doc.setFontSize(14)
-      doc.text('Visitantes recorrentes', 14, 20)
-      recurring.forEach((item, index) => {
-        doc.setFontSize(10)
-        doc.text(
-          `${item.visitor.name} | ${item.visitor.company ?? '—'} | ${item.count} visitas`,
-          14,
-          32 + index * 8,
-        )
+      exportRecordsPdf({
+        filenameBase: 'visitantes-recorrentes',
+        title: 'Visitantes recorrentes',
+        subtitle: `${recurring.length} visitante(s) com mais de uma visita vinculada`,
+        blocks: recurring.map((item) => ({
+          heading: `${item.visitor.name} — ${item.count} visitas`,
+          lines: [
+            `Documento: ${item.visitor.document || item.visitor.cpf || '—'}`,
+            `Empresa: ${item.visitor.company || '—'}`,
+            `E-mail: ${item.visitor.email || '—'}`,
+            `Telefone: ${item.visitor.phone || item.visitor.whatsapp || '—'}`,
+          ],
+        })),
       })
-      doc.save('visitantes-recorrentes.pdf')
     } else {
       downloadCsv('visitantes-recorrentes.csv', [
-        ['Nome', 'Documento', 'Empresa', 'Visitas'],
+        ['Nome', 'Documento', 'Empresa', 'E-mail', 'Telefone', 'Visitas'],
         ...recurring.map((item) => [
           item.visitor.name,
-          item.visitor.document,
+          item.visitor.document || item.visitor.cpf || '',
           item.visitor.company ?? '',
+          item.visitor.email ?? '',
+          item.visitor.phone || item.visitor.whatsapp || '',
           String(item.count),
         ]),
       ])
@@ -658,357 +849,496 @@ export function ReportsPage() {
     toast.success(asPdf ? 'PDF exportado' : 'CSV exportado')
   }
 
+  const handleBinaryExport = (
+    format: TableExportFormat,
+    run: (asPdf: boolean) => void | Promise<void>,
+  ) => {
+    if (format === 'pdf') {
+      void run(true)
+      return
+    }
+    if (format === 'csv') {
+      void run(false)
+      return
+    }
+    toast.message('Este relatório exporta em CSV ou PDF neste momento.')
+  }
+
   return (
-    <div>
-      <PageHeader title="Relatórios" description="Relatórios exportáveis do sistema" />
+    <div className="animate-fade-in space-y-6">
+      <PageHeader
+        title="Relatórios"
+        description={`Hub de exportações e indicadores · ciclo ${cycleLabel}`}
+      />
 
-      {activeOrgId ? (
-        <BudgetComparisonReport orgId={activeOrgId} visits={visits} financeItems={financeItems} />
-      ) : null}
+      <CyclePeriodFields
+        cycleStart={cycleStart}
+        cycleEnd={cycleEnd}
+        isDefaultCycle={isDefaultCycle}
+        onStartChange={setCycleStart}
+        onEndChange={setCycleEnd}
+        onReset={resetCycle}
+        idPrefix="reports-cycle"
+      />
 
-      {isValeOrg && canWrite && activeOrgId && user ? (
-        <PvHistoryImportCard orgId={activeOrgId} userId={user.uid} />
-      ) : null}
-
-      <Card className="mb-6">
-        <CardHeader>
-          <div className="flex items-start gap-3">
-            <Users className="mt-0.5 h-5 w-5 text-primary" />
-            <div>
-              <CardTitle>Relatório de visitantes</CardTitle>
-              <CardDescription>
-                Filtre pelo ciclo e por visitante. Veja o histórico de visitas e
-                exporte em CSV, PDF, Excel ou Word.
-              </CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <CyclePeriodFields
-            cycleStart={cycleStart}
-            cycleEnd={cycleEnd}
-            isDefaultCycle={isDefaultCycle}
-            onStartChange={setCycleStart}
-            onEndChange={setCycleEnd}
-            onReset={resetCycle}
-            idPrefix="reports-visitors-cycle"
+      {loading ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <Skeleton key={index} className="h-24 w-full rounded-xl" />
+          ))}
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <KpiCard
+            icon={CalendarDays}
+            label="Visitas no ciclo"
+            value={String(cycleOperationalVisits.length)}
+            hint="Sem canceladas"
           />
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="space-y-1 sm:w-48">
-              <Label className="text-xs">Busca</Label>
-              <Input
-                placeholder="Nome, documento…"
-                value={visitorSearch}
-                onChange={(e) => setVisitorSearch(e.target.value)}
+          <KpiCard
+            icon={Users}
+            label="Visitantes no ciclo"
+            value={String(visitorsInCycle.length)}
+            hint="Cadastros no período"
+          />
+          <KpiCard
+            icon={DollarSign}
+            label="Gasto no ciclo"
+            value={formatCurrency(cycleSpend)}
+            hint="Linhas financeiras vinculadas"
+          />
+          <KpiCard
+            icon={FileText}
+            label="NFs pendentes"
+            value={String(pendingNfCount)}
+            hint="Com vencimento e não recebidas"
+          />
+        </div>
+      )}
+
+      <div
+        className="flex flex-wrap items-center gap-1 rounded-lg border bg-muted/30 p-1"
+        aria-label="Seções de relatórios"
+      >
+        {TAB_OPTIONS.map(({ value, label }) => (
+          <Button
+            key={value}
+            type="button"
+            size="sm"
+            variant={activeTab === value ? 'secondary' : 'ghost'}
+            className="gap-2"
+            onClick={() => setActiveTab(value)}
+            aria-pressed={activeTab === value}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+
+      {activeTab === 'operacional' ? (
+        <div className="space-y-6">
+          {stateChartRows.length > 0 || vpChartRows.length > 0 ? (
+            <div className={cn('grid gap-4', isValeOrg ? 'lg:grid-cols-2' : 'lg:grid-cols-1')}>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Visitas por estado</CardTitle>
+                  <CardDescription>
+                    Distribuição operacional no ciclo {cycleLabel}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {stateChartRows.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-muted-foreground">
+                      Nenhuma visita operacional neste ciclo.
+                    </p>
+                  ) : (
+                    <ValeBarChart rows={stateChartRows} labelWidth={96} rowHeight={30} />
+                  )}
+                </CardContent>
+              </Card>
+              {isValeOrg ? (
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-base">Visitas por VP</CardTitle>
+                    <CardDescription>Áreas solicitantes no ciclo</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    {vpChartRows.length === 0 ? (
+                      <p className="py-8 text-center text-sm text-muted-foreground">
+                        Sem dados de VP neste ciclo.
+                      </p>
+                    ) : (
+                      <ValeBarChart rows={vpChartRows} labelWidth={110} rowHeight={30} />
+                    )}
+                  </CardContent>
+                </Card>
+              ) : null}
+            </div>
+          ) : null}
+
+          {isValeOrg && canWrite && activeOrgId && user ? (
+            <PvHistoryImportCard orgId={activeOrgId} userId={user.uid} />
+          ) : null}
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <ReportCard
+              icon={BarChart3}
+              title="Visitas do ciclo"
+              description={`Todas as visitas com início em ${cycleLabel}.`}
+              count={visitsInCycleByStart.length}
+              countLabel="visita(s)"
+              onExport={(format) => handleBinaryExport(format, exportMonthVisits)}
+            />
+            <ReportCard
+              icon={Users}
+              title="Visitas VIP"
+              description={`Visitas VIP no ciclo ${cycleLabel}.`}
+              count={countKindVisits('visita_vip')}
+              countLabel="visita(s)"
+              onExport={(format) =>
+                handleBinaryExport(format, (asPdf) => exportKindVisits('visita_vip', asPdf))
+              }
+            />
+            <ReportCard
+              icon={BarChart3}
+              title="Visitas VIP comerciais"
+              description="Subtipo Comercial no ciclo."
+              count={countKindVisits('visita_vip', true)}
+              countLabel="visita(s)"
+              onExport={(format) =>
+                handleBinaryExport(format, (asPdf) =>
+                  exportKindVisits('visita_vip', asPdf, { onlyCommercial: true }),
+                )
+              }
+            />
+            <ReportCard
+              icon={Users}
+              title="Comunidade prioritária"
+              description={`Experiências no ciclo ${cycleLabel}.`}
+              count={countKindVisits('comunidade_prioritaria')}
+              countLabel="experiência(s)"
+              onExport={(format) =>
+                handleBinaryExport(format, (asPdf) =>
+                  exportKindVisits('comunidade_prioritaria', asPdf),
+                )
+              }
+            />
+            <ReportCard
+              icon={Users}
+              title="Visita comunidade"
+              description={`Experiências no ciclo ${cycleLabel}.`}
+              count={countKindVisits('visita_comunidade')}
+              countLabel="experiência(s)"
+              onExport={(format) =>
+                handleBinaryExport(format, (asPdf) =>
+                  exportKindVisits('visita_comunidade', asPdf),
+                )
+              }
+            />
+            <ReportCard
+              icon={CalendarDays}
+              title="Eventos"
+              description={`Eventos internos e externos no ciclo ${cycleLabel}.`}
+              count={countKindVisits('evento')}
+              countLabel="evento(s)"
+              onExport={(format) =>
+                handleBinaryExport(format, (asPdf) => exportKindVisits('evento', asPdf))
+              }
+            />
+            <ReportCard
+              icon={MapPin}
+              title="Visitas por estado"
+              description="Distribuição operacional (sem canceladas)."
+              count={stateDistribution.filter((row) => row.total > 0).length}
+              countLabel="estado(s)"
+              onExport={(format) =>
+                handleBinaryExport(format, (asPdf) =>
+                  exportDistribution(
+                    {
+                      title: 'Visitas por estado',
+                      filenameBase: 'visitas-por-estado',
+                      firstHeader: 'Estado',
+                      rows: stateDistribution,
+                    },
+                    asPdf,
+                  ),
+                )
+              }
+            />
+            {isValeOrg ? (
+              <ReportCard
+                icon={BarChart3}
+                title="Visitas por VP / demandante"
+                description="Quantas visitas cada área solicitou."
+                count={vpDistribution.filter((row) => row.total > 0).length}
+                countLabel="área(s)"
+                onExport={(format) =>
+                  handleBinaryExport(format, (asPdf) =>
+                    exportDistribution(
+                      {
+                        title: 'Visitas por VP / demandante',
+                        filenameBase: 'visitas-por-vp',
+                        firstHeader: 'VP / área solicitante',
+                        rows: vpDistribution,
+                      },
+                      asPdf,
+                    ),
+                  )
+                }
+              />
+            ) : null}
+            {isValeOrg ? (
+              <ReportCard
+                icon={Users}
+                title="Visitantes por visita"
+                description="Quantidade e nomes por visita operacional."
+                count={cycleOperationalVisits.length}
+                countLabel="visita(s)"
+                onExport={(format) =>
+                  handleBinaryExport(format, (asPdf) => void exportVisitorsPerVisit(asPdf))
+                }
+              />
+            ) : null}
+            <ReportCard
+              icon={Users}
+              title="Visitantes recorrentes"
+              description="Só quem tem mais de uma visita vinculada (não é o KPI de cadastros no ciclo)."
+              count={recurringVisitors.length}
+              countLabel="recorrente(s)"
+              loading={loadingRecurring}
+              onExport={(format) =>
+                handleBinaryExport(format, (asPdf) => void exportRecurringVisitors(asPdf))
+              }
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {activeTab === 'visitantes' ? (
+        <Card>
+          <CardHeader>
+            <div className="flex items-start gap-3">
+              <Users className="mt-0.5 h-5 w-5 text-primary" />
+              <div>
+                <CardTitle>Relatório de visitantes</CardTitle>
+                <CardDescription>
+                  Filtre por visitante no ciclo {cycleLabel}. Exporte em CSV, PDF, Excel ou
+                  Word.
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="space-y-1 sm:w-48">
+                <Label className="text-xs">Busca</Label>
+                <Input
+                  placeholder="Nome, documento…"
+                  value={visitorSearch}
+                  onChange={(e) => setVisitorSearch(e.target.value)}
+                />
+              </div>
+              <div className="flex-1 space-y-1">
+                <Label className="text-xs">Visitante</Label>
+                <Select value={visitorFilterId} onValueChange={setVisitorFilterId}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Todos" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">
+                      Todos ({visitorsInCycle.length} no ciclo)
+                    </SelectItem>
+                    {filteredVisitorOptions.map((visitor) => (
+                      <SelectItem key={visitor.id} value={visitor.id}>
+                        {visitor.name}
+                        {visitor.company ? ` · ${visitor.company}` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <ExportMenu
+                disabled={
+                  visitorFilterId === 'todos'
+                    ? visitorsInCycle.length === 0
+                    : !loadingHistory && visitorHistory.length === 0
+                }
+                onExport={(format) => void exportVisitorReport(format)}
               />
             </div>
-            <div className="space-y-1 flex-1">
-              <Label className="text-xs">Visitante</Label>
-              <Select value={visitorFilterId} onValueChange={setVisitorFilterId}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Todos" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="todos">
-                    Todos ({visitorsInCycle.length} no ciclo)
-                  </SelectItem>
-                  {filteredVisitorOptions.map((visitor) => (
-                    <SelectItem key={visitor.id} value={visitor.id}>
-                      {visitor.name}
-                      {visitor.company ? ` · ${visitor.company}` : ''}
-                    </SelectItem>
+
+            <div className="rounded-md border text-sm">
+              <div className="border-b bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                {visitorFilterId === 'todos'
+                  ? `${visitorsInCycle.length} visitante(s) com cadastro no ciclo ${cycleLabel}`
+                  : loadingHistory
+                    ? 'Carregando histórico…'
+                    : `${visitorHistory.length} visita(s) no ciclo para o visitante selecionado`}
+              </div>
+              {visitorFilterId !== 'todos' && !loadingHistory && visitorHistory.length === 0 ? (
+                <p className="px-3 py-4 text-muted-foreground">
+                  Nenhuma visita vinculada neste ciclo.
+                </p>
+              ) : null}
+              {visitorFilterId !== 'todos' && visitorHistory.length > 0 ? (
+                <ul className="max-h-56 divide-y overflow-auto">
+                  {visitorHistory.map((visit) => (
+                    <li
+                      key={visit.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                    >
+                      <span className="font-medium">{visit.title}</span>
+                      <span className="text-muted-foreground">
+                        {formatDate(visit.startDate)} · {visitEventLabel(visit)} ·{' '}
+                        {visit.status}
+                      </span>
+                    </li>
                   ))}
-                </SelectContent>
-              </Select>
+                </ul>
+              ) : null}
+              {visitorFilterId === 'todos' && visitorsInCycle.length === 0 ? (
+                <p className="px-3 py-4 text-muted-foreground">
+                  Nenhum visitante cadastrado neste ciclo.
+                </p>
+              ) : null}
+              {visitorFilterId === 'todos' && visitorsInCycle.length > 0 ? (
+                <ul className="max-h-56 divide-y overflow-auto">
+                  {visitorsInCycle.slice(0, 30).map((visitor) => (
+                    <li
+                      key={visitor.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                    >
+                      <span className="font-medium">{visitor.name}</span>
+                      <span className="text-muted-foreground">
+                        {visitor.company ?? '—'}
+                        {visitorCreatedIso(visitor)
+                          ? ` · ${formatDate(visitorCreatedIso(visitor)!)}`
+                          : ''}
+                      </span>
+                    </li>
+                  ))}
+                  {visitorsInCycle.length > 30 ? (
+                    <li className="px-3 py-2 text-xs text-muted-foreground">
+                      +{visitorsInCycle.length - 30} outros — use Exportar para a lista
+                      completa
+                    </li>
+                  ) : null}
+                </ul>
+              ) : null}
             </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline">
-                  <Download className="h-4 w-4" />
-                  Exportar
-                  <ChevronDown className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => void exportVisitorReport('csv')}>
-                  CSV (.csv)
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void exportVisitorReport('pdf')}>
-                  PDF (.pdf)
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void exportVisitorReport('xlsx')}>
-                  Excel (.xlsx)
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void exportVisitorReport('docx')}>
-                  Word (.docx)
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
-          <div className="rounded-md border text-sm">
-            <div className="border-b bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-              {visitorFilterId === 'todos'
-                ? `${visitorsInCycle.length} visitante(s) com cadastro no ciclo ${cycleLabel}`
-                : loadingHistory
-                  ? 'Carregando histórico…'
-                  : `${visitorHistory.length} visita(s) no ciclo para o visitante selecionado`}
-            </div>
-            {visitorFilterId !== 'todos' && !loadingHistory && visitorHistory.length === 0 ? (
-              <p className="px-3 py-4 text-muted-foreground">
-                Nenhuma visita vinculada neste ciclo.
-              </p>
-            ) : null}
-            {visitorFilterId !== 'todos' && visitorHistory.length > 0 ? (
-              <ul className="max-h-56 divide-y overflow-auto">
-                {visitorHistory.map((visit) => (
-                  <li
-                    key={visit.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
-                  >
-                    <span className="font-medium">{visit.title}</span>
-                    <span className="text-muted-foreground">
-                      {formatDate(visit.startDate)} · {visitEventLabel(visit)} ·{' '}
-                      {visit.status}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {visitorFilterId === 'todos' && visitorsInCycle.length > 0 ? (
-              <ul className="max-h-56 divide-y overflow-auto">
-                {visitorsInCycle.slice(0, 30).map((visitor) => (
-                  <li
-                    key={visitor.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
-                  >
-                    <span className="font-medium">{visitor.name}</span>
-                    <span className="text-muted-foreground">
-                      {visitor.company ?? '—'}
-                      {visitorCreatedIso(visitor)
-                        ? ` · ${formatDate(visitorCreatedIso(visitor)!)}`
-                        : ''}
-                    </span>
-                  </li>
-                ))}
-                {visitorsInCycle.length > 30 ? (
-                  <li className="px-3 py-2 text-xs text-muted-foreground">
-                    +{visitorsInCycle.length - 30} outros — use Exportar para a lista
-                    completa
-                  </li>
-                ) : null}
-              </ul>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="mb-6">
-        <CardHeader>
-          <div className="flex items-start gap-3">
-            <FileText className="mt-0.5 h-5 w-5 text-primary" />
-            <div>
-              <CardTitle>Relatório de vencimento das NFs</CardTitle>
-              <CardDescription>
-                Notas fiscais com data de vencimento. Filtre por período e status e
-                exporte em CSV, PDF, Excel ou Word.
-              </CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="space-y-1">
-            <Label className="text-xs">Data início</Label>
-            <Input type="date" value={nfStart} onChange={(e) => setNfStart(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Data fim</Label>
-            <Input type="date" value={nfEnd} onChange={(e) => setNfEnd(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Status</Label>
-            <Select value={nfStatus} onValueChange={setNfStatus}>
-              <SelectTrigger className="w-full sm:w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos</SelectItem>
-                <SelectItem value="recebida">Recebida</SelectItem>
-                <SelectItem value="pendente">Pendente</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline">
-                <Download className="h-4 w-4" />
-                Exportar
-                <ChevronDown className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => void exportNfReport('csv')}>
-                CSV (.csv)
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void exportNfReport('pdf')}>
-                PDF (.pdf)
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void exportNfReport('xlsx')}>
-                Excel (.xlsx)
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void exportNfReport('docx')}>
-                Word (.docx)
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </CardContent>
-      </Card>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <ReportCard
-          icon={BarChart3}
-          title="Visitas do Mês"
-          description={`Relatório de visitas no ciclo ${cycleLabel}.`}
-          footer={
-            <CyclePeriodFields
-              cycleStart={cycleStart}
-              cycleEnd={cycleEnd}
-              isDefaultCycle={isDefaultCycle}
-              onStartChange={setCycleStart}
-              onEndChange={setCycleEnd}
-              onReset={resetCycle}
-              idPrefix="reports-cycle"
-              className="mb-3"
+      {activeTab === 'financeiro' ? (
+        <div className="space-y-6">
+          {activeOrgId ? (
+            <BudgetComparisonReport
+              orgId={activeOrgId}
+              visits={visits}
+              financeItems={financeItems}
             />
-          }
-          onCsv={() => exportMonthVisits(false)}
-          onPdf={() => exportMonthVisits(true)}
-        />
-        <ReportCard
-          icon={Users}
-          title="Visitas VIP do Mês"
-          description={`Quantidade e lista de Visitas VIP no ciclo ${cycleLabel}.`}
-          onCsv={() => exportKindVisits('visita_vip', false)}
-          onPdf={() => exportKindVisits('visita_vip', true)}
-        />
-        <ReportCard
-          icon={BarChart3}
-          title="Visitas VIP Comerciais"
-          description={`Visitas VIP do subtipo Comercial no ciclo ${cycleLabel}.`}
-          onCsv={() => exportKindVisits('visita_vip', false, { onlyCommercial: true })}
-          onPdf={() => exportKindVisits('visita_vip', true, { onlyCommercial: true })}
-        />
-        <ReportCard
-          icon={Users}
-          title="Comunidade Prioritária"
-          description={`Experiências de comunidade prioritária no ciclo ${cycleLabel}.`}
-          onCsv={() => exportKindVisits('comunidade_prioritaria', false)}
-          onPdf={() => exportKindVisits('comunidade_prioritaria', true)}
-        />
-        <ReportCard
-          icon={Users}
-          title="Visita Comunidade"
-          description={`Experiências de visita comunidade no ciclo ${cycleLabel}.`}
-          onCsv={() => exportKindVisits('visita_comunidade', false)}
-          onPdf={() => exportKindVisits('visita_comunidade', true)}
-        />
-        <ReportCard
-          icon={CalendarDays}
-          title="Eventos"
-          description={`Eventos internos e externos no ciclo ${cycleLabel}.`}
-          onCsv={() => exportKindVisits('evento', false)}
-          onPdf={() => exportKindVisits('evento', true)}
-        />
-        {isValeOrg ? (
-        <ReportCard
-          icon={MapPin}
-          title="Visitas por Estado"
-          description={`Quantidade de visitas por UF no ciclo ${cycleLabel} (sem canceladas).`}
-          onCsv={() =>
-            exportDistribution(
-              {
-                title: 'Visitas por estado',
-                filenameBase: 'visitas-por-estado',
-                firstHeader: 'Estado',
-                rows: visitsByState(cycleOperationalVisits),
-              },
-              false,
-            )
-          }
-          onPdf={() =>
-            exportDistribution(
-              {
-                title: 'Visitas por estado',
-                filenameBase: 'visitas-por-estado',
-                firstHeader: 'Estado',
-                rows: visitsByState(cycleOperationalVisits),
-              },
-              true,
-            )
-          }
-        />
-        ) : null}
-        {isValeOrg ? (
-          <ReportCard
-            icon={BarChart3}
-            title="Visitas por VP / Demandante"
-            description={`Quantas visitas cada área solicitou no ciclo ${cycleLabel}.`}
-            onCsv={() =>
-              exportDistribution(
-                {
-                  title: 'Visitas por VP / demandante',
-                  filenameBase: 'visitas-por-vp',
-                  firstHeader: 'VP / área solicitante',
-                  rows: visitsByVp(cycleOperationalVisits),
-                },
-                false,
-              )
-            }
-            onPdf={() =>
-              exportDistribution(
-                {
-                  title: 'Visitas por VP / demandante',
-                  filenameBase: 'visitas-por-vp',
-                  firstHeader: 'VP / área solicitante',
-                  rows: visitsByVp(cycleOperationalVisits),
-                },
-                true,
-              )
-            }
-          />
-        ) : null}
-        {isValeOrg ? (
-        <ReportCard
-          icon={Users}
-          title="Visitantes por Visita"
-          description={`Quantidade e nomes dos visitantes de cada visita no ciclo ${cycleLabel}.`}
-          onCsv={() => void exportVisitorsPerVisit(false)}
-          onPdf={() => void exportVisitorsPerVisit(true)}
-        />
-        ) : null}
-        <ReportCard
-          icon={Users}
-          title="Visitantes Recorrentes"
-          description="Lista de visitantes com mais de uma visita registrada."
-          onCsv={() => void exportRecurringVisitors(false)}
-          onPdf={() => void exportRecurringVisitors(true)}
-        />
-        <ReportCard
-          icon={MapPin}
-          title="Gastos por Estado"
-          description="Análise de gastos segmentada por estado de realização."
-          onCsv={() => exportSpendByState(false)}
-          onPdf={() => exportSpendByState(true)}
-        />
-        <ReportCard
-          icon={DollarSign}
-          title="Gastos por Categoria"
-          description="Breakdown de gastos por tipo de despesa."
-          onCsv={() => exportSpendByCategory(false)}
-          onPdf={() => exportSpendByCategory(true)}
-        />
-      </div>
+          ) : null}
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <FileText className="mt-0.5 h-5 w-5 text-primary" />
+                  <div>
+                    <CardTitle>Vencimento das NFs</CardTitle>
+                    <CardDescription>
+                      Filtre por período e status. {nfFilteredItems.length} nota(s) no
+                      filtro atual.
+                    </CardDescription>
+                  </div>
+                </div>
+                <ExportMenu
+                  disabled={nfFilteredItems.length === 0}
+                  onExport={(format) => void exportNfReport(format)}
+                />
+              </div>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="space-y-1">
+                <Label className="text-xs">Data início</Label>
+                <Input
+                  type="date"
+                  value={nfStart}
+                  onChange={(e) => setNfStart(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Data fim</Label>
+                <Input type="date" value={nfEnd} onChange={(e) => setNfEnd(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Status</Label>
+                <Select value={nfStatus} onValueChange={setNfStatus}>
+                  <SelectTrigger className="w-full sm:w-40">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Todos</SelectItem>
+                    <SelectItem value="recebida">Recebida</SelectItem>
+                    <SelectItem value="paga">Paga</SelectItem>
+                    <SelectItem value="pendente">Pendente</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <ReportCard
+              icon={MapPin}
+              title="Gastos por estado"
+              description="Totais financeiros por UF da visita."
+              count={spendByStateCount}
+              countLabel="estado(s)"
+              onExport={(format) => handleBinaryExport(format, exportSpendByState)}
+            />
+            <ReportCard
+              icon={DollarSign}
+              title="Gastos por categoria"
+              description="Breakdown por nome de serviço."
+              count={spendByCategoryCount}
+              countLabel="categoria(s)"
+              onExport={(format) => handleBinaryExport(format, exportSpendByCategory)}
+            />
+          </div>
+        </div>
+      ) : null}
     </div>
+  )
+}
+
+function KpiCard({
+  icon: Icon,
+  label,
+  value,
+  hint,
+}: {
+  icon: typeof Users
+  label: string
+  value: string
+  hint: string
+}) {
+  return (
+    <Card className="border-border/80">
+      <CardContent className="flex items-start gap-3 p-4">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <Icon className="h-5 w-5" />
+        </div>
+        <div className="min-w-0 space-y-0.5">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {label}
+          </p>
+          <p className="truncate text-xl font-semibold tabular-nums">{value}</p>
+          <p className="text-xs text-muted-foreground">{hint}</p>
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -1016,40 +1346,50 @@ function ReportCard({
   icon: Icon,
   title,
   description,
-  footer,
-  onCsv,
-  onPdf,
+  count,
+  countLabel,
+  loading: cardLoading,
+  onExport,
 }: {
   icon: typeof BarChart3
   title: string
   description: string
-  footer?: ReactNode
-  onCsv: () => void
-  onPdf: () => void
+  count?: number
+  countLabel?: string
+  loading?: boolean
+  onExport: (format: TableExportFormat) => void
 }) {
+  const empty = typeof count === 'number' && count === 0
   return (
-    <Card>
+    <Card className="flex h-full flex-col">
       <CardHeader>
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted">
             <Icon className="h-5 w-5 text-primary" />
           </div>
-          <div>
+          <div className="min-w-0 space-y-1">
             <CardTitle className="text-base">{title}</CardTitle>
             <CardDescription>{description}</CardDescription>
+            {cardLoading ? (
+              <p className="text-xs font-medium text-muted-foreground">Calculando…</p>
+            ) : typeof count === 'number' ? (
+              <p className="text-xs font-medium text-muted-foreground">
+                {count} {countLabel ?? 'item(ns)'}
+              </p>
+            ) : null}
           </div>
         </div>
       </CardHeader>
-      <CardContent>
-        {footer}
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={onCsv}>
-            CSV
-          </Button>
-          <Button variant="outline" size="sm" onClick={onPdf}>
-            PDF
-          </Button>
-        </div>
+      <CardContent className="mt-auto space-y-3">
+        {!cardLoading && empty ? (
+          <p className="text-sm text-muted-foreground">Nada para exportar neste ciclo.</p>
+        ) : null}
+        <ExportMenu
+          size="sm"
+          disabled={cardLoading || empty}
+          formats={['csv', 'pdf']}
+          onExport={onExport}
+        />
       </CardContent>
     </Card>
   )

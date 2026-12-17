@@ -27,8 +27,13 @@ export function isVisitSoon(visit: Visit, today = todayIso()): boolean {
   return visit.startDate >= today && visit.startDate <= until
 }
 
+/** NF ainda não quitada (pago fecha o ciclo; legado sem nfPaid usa recebida). */
+export function isNfSettled(item: FinanceItem): boolean {
+  return item.nfPaid === true || (item.nfPaid == null && item.nfReceived)
+}
+
 export function isNfAttention(item: FinanceItem, today = todayIso(), horizon = 7): boolean {
-  if (item.nfReceived) return false
+  if (isNfSettled(item)) return false
   if (item.nfDueDate) {
     const until = addDaysIso(horizon, new Date(`${today}T00:00:00`))
     return item.nfDueDate <= until
@@ -37,7 +42,7 @@ export function isNfAttention(item: FinanceItem, today = todayIso(), horizon = 7
 }
 
 export function isNfOverdue(item: FinanceItem, today = todayIso()): boolean {
-  return !item.nfReceived && Boolean(item.nfDueDate) && item.nfDueDate! < today
+  return !isNfSettled(item) && Boolean(item.nfDueDate) && item.nfDueDate! < today
 }
 
 export type PendingDocumentRow = {

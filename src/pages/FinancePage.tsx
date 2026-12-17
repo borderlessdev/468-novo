@@ -574,6 +574,7 @@ export function FinancePage() {
       actualValue: '',
       winningCompany: '',
       nfReceived: false,
+      nfPaid: false,
       nfDueDate: '',
     },
   })
@@ -686,6 +687,7 @@ export function FinancePage() {
       actualValue: '',
       winningCompany: '',
       nfReceived: false,
+      nfPaid: false,
       nfDueDate: '',
     })
     setOpen(true)
@@ -705,6 +707,7 @@ export function FinancePage() {
       actualValue: item.actualValue != null ? formatCurrencyNumber(item.actualValue) : '',
       winningCompany: item.winningCompany ?? '',
       nfReceived: item.nfReceived,
+      nfPaid: item.nfPaid === true,
       nfDueDate: item.nfDueDate ?? '',
     })
     setOpen(true)
@@ -861,7 +864,8 @@ export function FinancePage() {
       serviceValue: parseCurrencyInput(values.serviceValue),
       actualValue: parseCurrencyInput(values.actualValue),
       winningCompany: values.winningCompany,
-      nfReceived: values.nfReceived,
+      nfReceived: values.nfPaid === true ? true : values.nfReceived,
+      nfPaid: values.nfPaid === true,
       nfDueDate: values.nfDueDate || undefined,
     }
     try {
@@ -912,7 +916,7 @@ export function FinancePage() {
       const nfDueDateSet = Boolean(payload.nfDueDate)
       const nfDueDateChanged =
         nfDueDateSet && payload.nfDueDate !== (editing?.nfDueDate ?? undefined)
-      if (visit && nfDueDateSet && !payload.nfReceived && nfDueDateChanged) {
+      if (visit && nfDueDateSet && !payload.nfPaid && !payload.nfReceived && nfDueDateChanged) {
         try {
           await notifyVisitStakeholders(visit, {
             type: 'finance_nf_due',
@@ -943,6 +947,7 @@ export function FinancePage() {
         actualValue: '',
         winningCompany: '',
         nfReceived: false,
+        nfPaid: false,
         nfDueDate: '',
       })
       await loadItems()
@@ -1164,8 +1169,16 @@ export function FinancePage() {
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><ReceiptText className="h-5 w-5" /></div>
                     <div className="flex flex-wrap items-center justify-end gap-1.5">
                       <ApprovalBadge item={item} />
-                      <span className={item.nfReceived ? 'rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400' : 'rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-400'}>
-                        {item.nfReceived ? 'NF recebida' : 'NF pendente'}
+                      <span
+                        className={
+                          item.nfPaid
+                            ? 'rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400'
+                            : item.nfReceived
+                              ? 'rounded-full bg-sky-500/10 px-2.5 py-1 text-xs font-medium text-sky-700 dark:text-sky-400'
+                              : 'rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-400'
+                        }
+                      >
+                        {item.nfPaid ? 'NF paga' : item.nfReceived ? 'NF recebida' : 'NF pendente'}
                       </span>
                     </div>
                   </div>
@@ -1202,16 +1215,35 @@ export function FinancePage() {
               ))}
             </div>
           ) : viewMode === 'invoice' ? (
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-4 lg:grid-cols-3">
               {([
-                { received: false, title: 'Notas pendentes', icon: ReceiptText, tone: 'text-amber-600' },
-                { received: true, title: 'Notas recebidas', icon: CheckCircle2, tone: 'text-emerald-600' },
+                {
+                  key: 'pending' as const,
+                  title: 'Notas pendentes',
+                  icon: ReceiptText,
+                  tone: 'text-amber-600',
+                  match: (item: FinanceItem) => !item.nfReceived && item.nfPaid !== true,
+                },
+                {
+                  key: 'received' as const,
+                  title: 'Notas recebidas',
+                  icon: CheckCircle2,
+                  tone: 'text-sky-600',
+                  match: (item: FinanceItem) => item.nfReceived && item.nfPaid !== true,
+                },
+                {
+                  key: 'paid' as const,
+                  title: 'Notas pagas',
+                  icon: CheckCircle2,
+                  tone: 'text-emerald-600',
+                  match: (item: FinanceItem) => item.nfPaid === true,
+                },
               ] as const).map((group) => {
-                const groupItems = filteredItems.filter((item) => item.nfReceived === group.received)
+                const groupItems = filteredItems.filter((item) => group.match(item))
                 const subtotal = groupItems.reduce((sum, item) => sum + (item.serviceValue ?? 0), 0)
                 const Icon = group.icon
                 return (
-                  <section key={group.title} className="rounded-xl border bg-muted/20 p-3">
+                  <section key={group.key} className="rounded-xl border bg-muted/20 p-3">
                     <header className="mb-3 flex items-start justify-between gap-3 px-1">
                       <div className="flex items-center gap-2"><Icon className={`h-4 w-4 ${group.tone}`} /><div><h2 className="text-sm font-semibold">{group.title}</h2><p className="text-xs text-muted-foreground">{formatCurrency(subtotal)}</p></div></div>
                       <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{groupItems.length}</span>
@@ -1260,7 +1292,10 @@ export function FinancePage() {
                   </p>
                   <div className="mt-2 space-y-1 text-sm text-muted-foreground">
                     <p>Empresa: {item.winningCompany || '—'}</p>
-                    <p>NF: {item.nfReceived ? 'Recebida' : 'Pendente'}</p>
+                    <p>
+                      NF:{' '}
+                      {item.nfPaid ? 'Paga' : item.nfReceived ? 'Recebida' : 'Pendente'}
+                    </p>
                     <p>Vencimento: {formatDate(item.nfDueDate)}</p>
                     <p>
                       Realizado:{' '}
@@ -1320,7 +1355,7 @@ export function FinancePage() {
                     <th className="whitespace-nowrap px-4 py-3 font-medium">Desvio vs previsto</th>
                     <th className="whitespace-nowrap px-4 py-3 font-medium">Empresa vencedora</th>
                     <th className="whitespace-nowrap px-4 py-3 font-medium">Aprovação</th>
-                    <th className="whitespace-nowrap px-4 py-3 font-medium">Nota fiscal recebida</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-medium">Status da NF</th>
                     <th className="whitespace-nowrap px-4 py-3 font-medium">
                       Vencimento do pagamento da nota fiscal
                     </th>
@@ -1365,7 +1400,9 @@ export function FinancePage() {
                       <td className="whitespace-nowrap px-4 py-3">
                         <ApprovalBadge item={item} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3">{item.nfReceived ? 'Sim' : 'Não'}</td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {item.nfPaid ? 'Paga' : item.nfReceived ? 'Recebida' : 'Pendente'}
+                      </td>
                       <td className="whitespace-nowrap px-4 py-3">{formatDate(item.nfDueDate)}</td>
                       <td className="px-4 py-3 align-top" onClick={(e) => e.stopPropagation()}>
                         <FinanceFiles item={item} canWrite={canWrite} onChanged={loadItems} />
@@ -1601,6 +1638,7 @@ export function FinancePage() {
                   const received = checked === true
                   form.setValue('nfReceived', received)
                   if (!received) {
+                    form.setValue('nfPaid', false)
                     setPendingNfFile(null)
                     setRemovePendingAttachment(false)
                     if (nfFileInputRef.current) nfFileInputRef.current.value = ''
@@ -1608,6 +1646,17 @@ export function FinancePage() {
                 }}
               />
               {formIsTaxable ? 'Recibo / NF recebido' : 'NF recebida'}
+            </label>
+            <label className="flex items-center gap-2 sm:col-span-2 text-sm">
+              <Checkbox
+                checked={form.watch('nfPaid') === true}
+                onCheckedChange={(checked) => {
+                  const paid = checked === true
+                  form.setValue('nfPaid', paid)
+                  if (paid) form.setValue('nfReceived', true)
+                }}
+              />
+              NF paga
             </label>
             {form.watch('nfReceived') ? (
             <div className="space-y-2 sm:col-span-2">
@@ -1711,8 +1760,14 @@ export function FinancePage() {
                 </p>
               ) : null}
               <div>
-                <p className="text-muted-foreground">Nota fiscal recebida</p>
-                <p className="font-medium">{viewingItem.nfReceived ? 'Sim' : 'Não'}</p>
+                <p className="text-muted-foreground">Status da NF</p>
+                <p className="font-medium">
+                  {viewingItem.nfPaid
+                    ? 'Paga'
+                    : viewingItem.nfReceived
+                      ? 'Recebida'
+                      : 'Pendente'}
+                </p>
               </div>
               <div>
                 <p className="text-muted-foreground">Vencimento do pagamento da NF</p>

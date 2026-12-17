@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { QRCodeSVG } from 'qrcode.react'
@@ -17,6 +17,7 @@ import {
   Link2,
   Mail,
   MessageCircle,
+  MoreHorizontal,
   RefreshCcw,
   Sparkles,
   Star,
@@ -48,6 +49,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -68,6 +76,7 @@ import { VisitEditorsPanel } from '@/features/visits/VisitEditorsPanel'
 import { ClientInviteCard } from '@/features/invites/ClientInviteCard'
 import { BRAZILIAN_STATES } from '@/lib/constants'
 import { usesValeDashboard } from '@/lib/orgDashboard'
+import { VALE_AUDIENCES } from '@/lib/valeAudience'
 import { VALE_VPS, valeVpLabel } from '@/lib/valeVp'
 import { playbookVisitTypeLabel, visitEventLabel } from '@/lib/visitEvent'
 import { visitEditSchema, type VisitEditInput } from '@/lib/validations'
@@ -174,9 +183,40 @@ function GuestStatusBadge({ link }: { link: VisitGuestLink }) {
   return <Badge variant="muted">Aguardando resposta</Badge>
 }
 
+type VisitDetailTab = 'resumo' | 'dados' | 'pessoas' | 'portal' | 'atividade'
+
+const VISIT_DETAIL_TABS: { value: VisitDetailTab; label: string }[] = [
+  { value: 'resumo', label: 'Resumo' },
+  { value: 'dados', label: 'Dados' },
+  { value: 'pessoas', label: 'Pessoas' },
+  { value: 'portal', label: 'Portal' },
+  { value: 'atividade', label: 'Atividade' },
+]
+
+function parseVisitDetailTab(value: string | null): VisitDetailTab {
+  if (
+    value === 'dados' ||
+    value === 'pessoas' ||
+    value === 'portal' ||
+    value === 'atividade' ||
+    value === 'resumo'
+  ) {
+    return value
+  }
+  return 'resumo'
+}
+
 export function VisitDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedTab = parseVisitDetailTab(searchParams.get('tab'))
+  const setActiveTab = (tab: VisitDetailTab) => {
+    const next = new URLSearchParams(searchParams)
+    if (tab === 'resumo') next.delete('tab')
+    else next.set('tab', tab)
+    setSearchParams(next, { replace: true })
+  }
   const { user, isAdmin, isPlatformAdmin, role, profile } = useAuth()
   const { activeOrgId, activeOrg, isOrgAdmin } = useOrg()
   const isValeOrg = usesValeDashboard(activeOrg)
@@ -1406,141 +1446,182 @@ export function VisitDetailPage() {
 
   if (!visit) return null
 
+  const activeTab: VisitDetailTab =
+    requestedTab === 'portal' && !canEditVisitorsModule ? 'resumo' : requestedTab
+  const visibleTabs = VISIT_DETAIL_TABS.filter(
+    (tab) => tab.value !== 'portal' || canEditVisitorsModule,
+  )
+
   return (
-    <div className="animate-fade-in space-y-1">
+    <div className="animate-fade-in space-y-6">
       <PageHeader
         title={visit.title}
-        description={visit.company || visit.pvNumber || 'Detalhes da visita'}
+        description={[
+          visitEventLabel(visit),
+          visit.company,
+          visit.pvNumber ? `PV ${visit.pvNumber}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         actions={
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-end">
-            <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={openEmailDialog}>
+          <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+            <Button variant="outline" size="sm" onClick={openEmailDialog}>
               <Mail className="h-4 w-4" />
               Enviar resumo
             </Button>
-            {canWrite ? (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full sm:w-auto"
-                  disabled={!user}
-                  onClick={() => void openPlaybookDialog()}
-                >
-                  <ClipboardList className="h-4 w-4" />
-                  Aplicar playbook
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full sm:w-auto"
-                  disabled={cloning || !user}
-                  onClick={() => {
-                    if (!user || !id || !visit) return
-                    if (!isValeOrg) {
-                      // Demais organizações: duplicação direta, como antes.
-                      void handleDuplicateWithPv(undefined, false)
-                      return
-                    }
-                    void getSuggestedPvNumber(visit.orgId).then((suggested) => {
-                      setDuplicatePvSuggested(suggested)
-                      setDuplicatePvOpen(true)
-                    })
-                  }}
-                >
-                  <Copy className="h-4 w-4" />
-                  Duplicar
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full sm:w-auto"
-                  disabled={cloning || !user}
-                  onClick={() => {
-                    if (!user || !id) return
-                    setCloning(true)
-                    void saveVisitAsTemplate(id, user.uid)
-                      .then(() => toast.success('Modelo salvo'))
-                      .catch((error) => {
-                        console.error(error)
-                        toast.error('Não foi possível salvar modelo')
-                      })
-                      .finally(() => setCloning(false))
-                  }}
-                >
-                  <FileStack className="h-4 w-4" />
-                  Salvar como modelo
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full sm:w-auto"
-                  disabled={cloning || !user}
-                  onClick={handleSaveAsPlaybook}
-                >
-                  <ClipboardList className="h-4 w-4" />
-                  Salvar como playbook
-                </Button>
-              </>
-            ) : null}
-            {showDelete ? (
-            <Button variant="destructive" size="sm" className="w-full sm:w-auto" onClick={handleDeleteVisit}>
-              <Trash2 className="h-4 w-4" />
-              Excluir
-            </Button>
+            {canWrite || showDelete ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm">
+                    <MoreHorizontal className="h-4 w-4" />
+                    Mais
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  {canWrite ? (
+                    <>
+                      <DropdownMenuItem
+                        disabled={!user}
+                        onClick={() => void openPlaybookDialog()}
+                      >
+                        <ClipboardList className="h-4 w-4" />
+                        Aplicar playbook
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={cloning || !user}
+                        onClick={() => {
+                          if (!user || !id || !visit) return
+                          if (!isValeOrg) {
+                            void handleDuplicateWithPv(undefined, false)
+                            return
+                          }
+                          void getSuggestedPvNumber(visit.orgId).then((suggested) => {
+                            setDuplicatePvSuggested(suggested)
+                            setDuplicatePvOpen(true)
+                          })
+                        }}
+                      >
+                        <Copy className="h-4 w-4" />
+                        Duplicar
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={cloning || !user}
+                        onClick={() => {
+                          if (!user || !id) return
+                          setCloning(true)
+                          void saveVisitAsTemplate(id, user.uid)
+                            .then(() => toast.success('Modelo salvo'))
+                            .catch((error) => {
+                              console.error(error)
+                              toast.error('Não foi possível salvar modelo')
+                            })
+                            .finally(() => setCloning(false))
+                        }}
+                      >
+                        <FileStack className="h-4 w-4" />
+                        Salvar como modelo
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={cloning || !user}
+                        onClick={handleSaveAsPlaybook}
+                      >
+                        <ClipboardList className="h-4 w-4" />
+                        Salvar como playbook
+                      </DropdownMenuItem>
+                    </>
+                  ) : null}
+                  {showDelete ? (
+                    <>
+                      {canWrite ? <DropdownMenuSeparator /> : null}
+                      <DropdownMenuItem
+                        className="text-destructive focus:text-destructive"
+                        onClick={handleDeleteVisit}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        Excluir
+                      </DropdownMenuItem>
+                    </>
+                  ) : null}
+                </DropdownMenuContent>
+              </DropdownMenu>
             ) : null}
           </div>
         }
       />
 
-      <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border/70 bg-muted/15 px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border/70 bg-muted/15 px-4 py-3">
         <VisitStatusBadge status={visit.status} />
         <span className="text-sm text-muted-foreground">
           PV: <span className="font-mono text-foreground">{visit.pvNumber || '—'}</span>
         </span>
-        <div className="ml-auto flex min-w-[160px] flex-1 items-center gap-2 sm:max-w-xs">
+        <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+          <Users className="h-3.5 w-3.5" />
+          {linkedVisitors.length} visitante(s) · {pendingTasks} tarefa(s)
+        </span>
+        <div className="ml-auto flex min-w-[140px] flex-1 items-center gap-2 sm:max-w-xs">
           <Progress value={visit.progress} className="flex-1" />
           <span className="text-xs tabular-nums text-muted-foreground">{visit.progress}%</span>
         </div>
       </div>
 
-      <div className="mb-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <Button variant="outline" className="justify-start" asChild>
-          <Link to={`/programacao?visita=${visit.id}`}>
-            <Calendar className="h-4 w-4" />
-            Programação
-          </Link>
-        </Button>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <Link
+          to={`/programacao?visita=${visit.id}`}
+          className="inline-flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <Calendar className="h-3.5 w-3.5" />
+          Programação
+        </Link>
         {isNavAllowed('/planejamento', role, isAdmin, profile?.modulePermissions) ? (
-          <Button variant="outline" className="justify-start" asChild>
-            <Link to={`/planejamento?visita=${visit.id}`}>
-              <ClipboardList className="h-4 w-4" />
-              Planejamento
-            </Link>
-          </Button>
+          <Link
+            to={`/planejamento?visita=${visit.id}`}
+            className="inline-flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ClipboardList className="h-3.5 w-3.5" />
+            Planejamento
+          </Link>
         ) : null}
         {isNavAllowed('/financeiro', role, isAdmin, profile?.modulePermissions) ? (
-          <Button variant="outline" className="justify-start" asChild>
-            <Link to={`/financeiro?visita=${visit.id}`}>
-              <DollarSign className="h-4 w-4" />
-              Financeiro ({formatCurrency(financeTotal)})
-            </Link>
-          </Button>
+          <Link
+            to={`/financeiro?visita=${visit.id}`}
+            className="inline-flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <DollarSign className="h-3.5 w-3.5" />
+            Financeiro ({formatCurrency(financeTotal)})
+          </Link>
         ) : null}
         {isNavAllowed('/receitas', role, isAdmin, profile?.modulePermissions) ? (
-          <Button variant="outline" className="justify-start" asChild>
-            <Link to={`/receitas?visita=${visit.id}`}>
-              <Wallet className="h-4 w-4" />
-              Receitas
-            </Link>
-          </Button>
+          <Link
+            to={`/receitas?visita=${visit.id}`}
+            className="inline-flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <Wallet className="h-3.5 w-3.5" />
+            Receitas
+          </Link>
         ) : null}
-        <div className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground">
-          <Users className="h-4 w-4 shrink-0" />
-          {linkedVisitors.length} visitante(s) · {pendingTasks} tarefa(s)
-        </div>
       </div>
 
-      <div className="mb-6 grid gap-4 lg:grid-cols-2">
+      <div
+        className="flex flex-wrap items-center gap-1 rounded-lg border bg-muted/30 p-1"
+        aria-label="Seções da experiência"
+      >
+        {visibleTabs.map(({ value, label }) => (
+          <Button
+            key={value}
+            type="button"
+            size="sm"
+            variant={activeTab === value ? 'secondary' : 'ghost'}
+            className="gap-2"
+            onClick={() => setActiveTab(value)}
+            aria-pressed={activeTab === value}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+
+      {activeTab === 'resumo' ? (
+      <div className="grid gap-4 lg:grid-cols-2">
         {(
           [
             {
@@ -1639,7 +1720,9 @@ export function VisitDetailPage() {
           )
         })}
       </div>
+      ) : null}
 
+      {activeTab === 'dados' ? (
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -1670,11 +1753,33 @@ export function VisitDetailPage() {
               {isValeOrg && form.watch('eventKind') === 'visita_vip' ? (
                 <div className="space-y-2 border-l-2 border-primary/30 pl-3">
                   <Label htmlFor="vipAudience">Público</Label>
-                  <Input
-                    id="vipAudience"
-                    placeholder="Público a ser preenchido"
-                    {...form.register('vipAudience')}
-                  />
+                  <Select
+                    value={form.watch('vipAudience') || '_unset'}
+                    onValueChange={(value) =>
+                      form.setValue('vipAudience', value === '_unset' ? '' : value, {
+                        shouldValidate: true,
+                      })
+                    }
+                  >
+                    <SelectTrigger id="vipAudience">
+                      <SelectValue placeholder="Selecione o público" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="_unset">—</SelectItem>
+                      {VALE_AUDIENCES.map((audience) => (
+                        <SelectItem key={audience} value={audience}>
+                          {audience}
+                        </SelectItem>
+                      ))}
+                      {(() => {
+                        const current = form.watch('vipAudience')?.trim()
+                        if (!current || (VALE_AUDIENCES as readonly string[]).includes(current)) {
+                          return null
+                        }
+                        return <SelectItem value={current}>{current}</SelectItem>
+                      })()}
+                    </SelectContent>
+                  </Select>
                 </div>
               ) : null}
               <div className="space-y-2">
@@ -1899,7 +2004,12 @@ export function VisitDetailPage() {
               visitTitle={visit.title}
             />
           ) : null}
+        </div>
+      </div>
+      ) : null}
 
+      {activeTab === 'pessoas' ? (
+      <div className="grid gap-6 lg:grid-cols-2">
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Visitantes vinculados</CardTitle>
@@ -2199,11 +2309,11 @@ export function VisitDetailPage() {
               )}
             </CardContent>
           </Card>
-        </div>
       </div>
+      ) : null}
 
-      {canEditVisitorsModule ? (
-        <Card className="mt-6">
+      {activeTab === 'portal' && canEditVisitorsModule ? (
+        <Card>
           <CardHeader>
             <CardTitle className="text-base">Portal do visitante</CardTitle>
             <p className="text-sm text-muted-foreground">
@@ -2218,7 +2328,7 @@ export function VisitDetailPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             {usesConfirmationLink(visit.eventKind) ? null : (
-            <div className="space-y-3 rounded-lg border-2 border-primary/30 bg-primary/5 px-3 py-3">
+            <div className="space-y-3 rounded-lg border border-primary/25 bg-primary/5 px-3 py-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="text-sm font-semibold">Link único de cadastro da visita</p>
@@ -2577,7 +2687,9 @@ export function VisitDetailPage() {
         </Card>
       ) : null}
 
-      <Card className="mt-6">
+      {activeTab === 'atividade' ? (
+      <div className="grid gap-6 lg:grid-cols-2">
+      <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
           <CardTitle className="text-base">Avaliações do portal</CardTitle>
           {feedbackAverage != null ? (
@@ -2614,7 +2726,7 @@ export function VisitDetailPage() {
         </CardContent>
       </Card>
 
-      <Card className="mt-6">
+      <Card>
         <CardHeader>
           <CardTitle className="text-base">Histórico</CardTitle>
         </CardHeader>
@@ -2636,6 +2748,8 @@ export function VisitDetailPage() {
           )}
         </CardContent>
       </Card>
+      </div>
+      ) : null}
 
       <Dialog open={emailOpen} onOpenChange={setEmailOpen}>
         <DialogContent className="sm:max-w-lg">

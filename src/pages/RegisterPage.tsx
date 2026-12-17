@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/ui/password-input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/AuthContext'
+import { clientPostInvitePath } from '@/lib/access'
 import { clearPendingInviteToken, resolveInviteToken } from '@/lib/inviteSession'
 import { registerSchema, type RegisterInput } from '@/lib/validations'
 import { inviteRoleToUserRole } from '@/lib/org'
@@ -91,11 +92,7 @@ export function RegisterPage() {
         toast.success(
           joined.visitId ? 'Conta vinculada ao evento' : 'Conta vinculada à empresa',
         )
-        navigate(
-          joined.visitId
-            ? `/planejamento?visita=${encodeURIComponent(joined.visitId)}`
-            : '/',
-        )
+        navigate(joined.visitId ? clientPostInvitePath(joined.visitId) : '/')
       })
       .catch((error) => {
         if (acceptRequestId.current !== requestId) return
@@ -171,9 +168,7 @@ export function RegisterPage() {
             : 'Conta criada com sucesso',
       )
       const visitId = result?.visitId ?? invite?.visitId
-      navigate(
-        visitId ? `/planejamento?visita=${encodeURIComponent(visitId)}` : '/',
-      )
+      navigate(visitId ? clientPostInvitePath(visitId) : '/')
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha no cadastro'
       if (inviteToken && /já tem conta|senha atual|Esqueceu a senha/i.test(message)) {

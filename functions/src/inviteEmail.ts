@@ -75,22 +75,28 @@ export const sendInviteEmail = onCall<{ inviteId?: string; origin?: string }>(
     const intro = isClientEvent
       ? `<p>Você foi convidado como <strong>cliente</strong>${
           orgName ? ` da empresa <strong>${escapeEmailHtml(orgName)}</strong>` : ''
-        } para o evento <strong>${escapeEmailHtml(visitTitle || 'da visita')}</strong>.</p>`
+        } para o evento <strong>${escapeEmailHtml(visitTitle || 'da visita')}</strong>.</p>
+        <p>Após aceitar, você entra direto no <strong>orçamento e planejamento</strong> desta visita.</p>`
       : `<p>Você foi convidado como <strong>${escapeEmailHtml(role)}</strong>${
           orgName ? ` da empresa <strong>${escapeEmailHtml(orgName)}</strong>` : ''
         }.</p>`
 
+    const cta = isClientEvent ? 'Abrir orçamento da visita' : 'Aceitar convite'
     const html = `
       <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto">
         <h2>Convite — Promover Experience</h2>
         ${intro}
         ${department ? `<p>Setor: ${escapeEmailHtml(department)}</p>` : ''}
-        <p><a href="${escapeEmailHtml(link)}" style="display:inline-block;padding:12px 20px;background:#111;color:#fff;border-radius:6px;text-decoration:none">Aceitar convite</a></p>
-        <p style="font-size:13px;color:#555">Se ainda não tem conta, crie uma senha. Este convite expira em 14 dias.<br>Link: ${escapeEmailHtml(link)}</p>
+        <p><a href="${escapeEmailHtml(link)}" style="display:inline-block;padding:12px 20px;background:#111;color:#fff;border-radius:6px;text-decoration:none">${cta}</a></p>
+        <p style="font-size:13px;color:#555">${
+          isClientEvent
+            ? 'Se ainda não tem conta, crie uma senha rápida. Depois você vai direto ao orçamento desta visita.'
+            : 'Se ainda não tem conta, crie uma senha.'
+        } Este convite expira em 14 dias.<br>Link: ${escapeEmailHtml(link)}</p>
       </div>`
 
     const text = isClientEvent
-      ? `Você foi convidado para o evento${visitTitle ? ` "${visitTitle}"` : ''} no Promover Experience. Aceite o convite: ${link}`
+      ? `Você foi convidado para o evento${visitTitle ? ` "${visitTitle}"` : ''} no Promover Experience. Após aceitar, abre o orçamento da visita. Link: ${link}`
       : `Você foi convidado para o Promover Experience. Aceite o convite: ${link}`
 
     try {

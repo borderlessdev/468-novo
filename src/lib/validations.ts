@@ -264,6 +264,7 @@ export const financeItemSchema = z.object({
   actualValue: z.string().optional(),
   winningCompany: z.string().optional(),
   nfReceived: z.boolean(),
+  nfPaid: z.boolean().optional(),
   nfDueDate: z.string().optional(),
 })
 

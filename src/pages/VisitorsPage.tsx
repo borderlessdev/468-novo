@@ -740,9 +740,18 @@ export function VisitorsPage() {
                       <td className="px-4 py-3 font-medium">{visitor.name}</td>
                       <td className="px-4 py-3">{visitor.company || '—'}</td>
                       <td className="px-4 py-3">{visitor.role || '—'}</td>
-                      <td className="px-4 py-3">{visitor.country || '—'}</td>
+                      <td className="px-4 py-3">{visitor.country || 'Brasil'}</td>
                       <td className="px-4 py-3">
                         {visitor.weightKg != null ? `${formatWeightKgNumber(visitor.weightKg)} kg` : '—'}
+                      </td>
+                      <td className="px-4 py-3">{visitor.shoeSize ?? '—'}</td>
+                      <td className="px-4 py-3">
+                        {visitor.dietaryRestriction || 'Nenhuma'}
+                      </td>
+                      <td className="px-4 py-3">
+                        {(visitor.gifts?.length ?? 0) > 0
+                          ? visitor.gifts!.map((g) => g.name).join(', ')
+                          : '—'}
                       </td>
                       {visitFilter !== 'todos' ? (
                         <td className="px-4 py-3">
@@ -759,15 +768,6 @@ export function VisitorsPage() {
                           })()}
                         </td>
                       ) : null}
-                      <td className="px-4 py-3">{visitor.shoeSize ?? '—'}</td>
-                      <td className="px-4 py-3">
-                        {visitor.dietaryRestriction || 'Nenhuma'}
-                      </td>
-                      <td className="px-4 py-3">
-                        {(visitor.gifts?.length ?? 0) > 0
-                          ? visitor.gifts!.map((g) => g.name).join(', ')
-                          : '—'}
-                      </td>
                       {canWrite ? (
                         <td className="px-4 py-3">
                           <div className="flex gap-2">

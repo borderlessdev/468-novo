@@ -31,6 +31,23 @@ import type {
   OrgRole,
 } from '@/types'
 
+function callableErrorMessage(error: unknown, fallback: string): string {
+  if (!error || typeof error !== 'object') return fallback
+  const err = error as { message?: string; code?: string; details?: unknown }
+  if (typeof err.details === 'string' && err.details.trim()) return err.details.trim()
+  const raw = typeof err.message === 'string' ? err.message.trim() : ''
+  if (!raw) return fallback
+  const cleaned = raw
+    .replace(/^Firebase:\s*/i, '')
+    .replace(/\s*\(functions\/[^)]+\)\.?\s*$/i, '')
+    .trim()
+  if (cleaned && cleaned.toLowerCase() !== 'error') return cleaned
+  if (err.code === 'functions/failed-precondition') {
+    return 'Envio de e-mail indisponível (verifique RESEND_API_KEY nas Functions).'
+  }
+  return fallback
+}
+
 /** Campos que podem ser devolvidos ao portador de um token de convite. */
 export type PublicInvite = Pick<
   Invite,
@@ -226,7 +243,7 @@ export async function createInvite(input: {
     emailSent = true
   } catch (error) {
     console.error('Falha ao enviar e-mail de convite', error)
-    emailError = error instanceof Error ? error.message : 'Falha ao enviar e-mail'
+    emailError = callableErrorMessage(error, 'Falha ao enviar e-mail')
   }
 
   let whatsappSent = false
@@ -243,7 +260,7 @@ export async function createInvite(input: {
     } catch (error) {
       console.error('Falha ao enviar WhatsApp de convite', error)
       whatsappStatus = 'error'
-      whatsappError = error instanceof Error ? error.message : 'Falha ao enviar WhatsApp'
+      whatsappError = callableErrorMessage(error, 'Falha ao enviar WhatsApp')
     }
   }
 

@@ -191,7 +191,7 @@ export interface Visit extends SoftDeletable {
   eventScope?: VisitEventScope
   /** VP / área solicitante (dashboard Vale — Visitas por VP). */
   vp?: string
-  /** Público da visita VIP (texto livre). */
+  /** Público da visita VIP (lista pré-definida Vale). */
   vipAudience?: string
   /** País do visitante (cadastro Vale). */
   visitorCountry?: string
@@ -472,6 +472,8 @@ export interface FinanceItem extends SoftDeletable {
   budgetItemId?: string
   winningCompany?: string
   nfReceived: boolean
+  /** Pagamento da NF quitado (após recebimento do documento). */
+  nfPaid?: boolean
   nfDueDate?: string
   approvalStatus: FinanceApprovalStatus
   approvedBy?: string
@@ -729,6 +731,8 @@ export interface GuestVisitorDraft {
   cpf?: string
   company?: string
   role?: string
+  costCenter?: string
+  country?: string
   nationality?: string
   sex?: VisitorSex
   birthDate?: string

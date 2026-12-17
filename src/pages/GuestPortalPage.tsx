@@ -825,7 +825,7 @@ export function GuestPortalPage({ mode = 'portal' }: { mode?: 'portal' | 'badge'
                 variant={formVariant}
                 locale={locale}
                 showLgpd
-                showCountry={false}
+                showCountry
               />
             </div>
           ))}

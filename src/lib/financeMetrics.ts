@@ -32,7 +32,7 @@ export function getRealizedValue(item: FinanceItem): number | undefined {
   if (item.actualValue != null && !Number.isNaN(item.actualValue)) {
     return item.actualValue
   }
-  if (item.nfReceived) {
+  if (item.nfPaid === true || item.nfReceived) {
     return getContractedValue(item)
   }
   return undefined

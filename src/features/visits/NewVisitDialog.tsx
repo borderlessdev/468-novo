@@ -26,6 +26,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useOrg } from '@/contexts/OrgContext'
 import { useVisitDialog } from '@/contexts/VisitDialogContext'
 import { BRAZILIAN_STATES, DEFAULT_CHECKLIST } from '@/lib/constants'
+import { VALE_AUDIENCES } from '@/lib/valeAudience'
 import { VALE_VPS } from '@/lib/valeVp'
 import { usesValeDashboard } from '@/lib/orgDashboard'
 import {
@@ -611,11 +612,33 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
             {isValeOrg && form.watch('eventKind') === 'visita_vip' ? (
               <div className="space-y-2 border-l-2 border-primary/30 pl-3">
                 <Label htmlFor="vipAudience">Público</Label>
-                <Input
-                  id="vipAudience"
-                  placeholder="Público a ser preenchido"
-                  {...form.register('vipAudience')}
-                />
+                <Select
+                  value={form.watch('vipAudience') || '_unset'}
+                  onValueChange={(value) =>
+                    form.setValue('vipAudience', value === '_unset' ? '' : value, {
+                      shouldValidate: true,
+                    })
+                  }
+                >
+                  <SelectTrigger id="vipAudience">
+                    <SelectValue placeholder="Selecione o público" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="_unset">—</SelectItem>
+                    {VALE_AUDIENCES.map((audience) => (
+                      <SelectItem key={audience} value={audience}>
+                        {audience}
+                      </SelectItem>
+                    ))}
+                    {(() => {
+                      const current = form.watch('vipAudience')?.trim()
+                      if (!current || (VALE_AUDIENCES as readonly string[]).includes(current)) {
+                        return null
+                      }
+                      return <SelectItem value={current}>{current}</SelectItem>
+                    })()}
+                  </SelectContent>
+                </Select>
               </div>
             ) : null}
             <div className="space-y-2">

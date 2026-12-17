@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/ui/password-input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/AuthContext'
+import { clientPostInvitePath } from '@/lib/access'
 import { clearPendingInviteToken, resolveInviteToken } from '@/lib/inviteSession'
 import { loginSchema, type LoginInput } from '@/lib/validations'
 import { getInviteByToken } from '@/services/invites'
@@ -117,11 +118,7 @@ export function LoginPage() {
               ? 'Login realizado e evento vinculado'
               : 'Login realizado e empresa vinculada',
           )
-          navigate(
-            joined.visitId
-              ? `/planejamento?visita=${encodeURIComponent(joined.visitId)}`
-              : '/',
-          )
+          navigate(joined.visitId ? clientPostInvitePath(joined.visitId) : '/')
           return
         } catch (inviteError) {
           toast.error(

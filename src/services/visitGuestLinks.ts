@@ -611,6 +611,8 @@ function draftToVisitorUpdate(
   if (draft.cpf) payload.cpf = draft.cpf
   if (draft.company) payload.company = draft.company
   if (draft.role) payload.role = draft.role
+  if (draft.costCenter) payload.costCenter = draft.costCenter
+  if (draft.country) payload.country = draft.country
   if (draft.nationality) payload.nationality = draft.nationality
   if (draft.sex) payload.sex = draft.sex
   if (draft.birthDate) payload.birthDate = draft.birthDate

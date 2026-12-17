@@ -73,6 +73,7 @@ function mapItem(id: string, data: Record<string, unknown>): FinanceItem {
     budgetItemId: data.budgetItemId ? String(data.budgetItemId) : undefined,
     winningCompany: data.winningCompany ? String(data.winningCompany) : undefined,
     nfReceived: Boolean(data.nfReceived),
+    nfPaid: data.nfPaid === true,
     nfDueDate: data.nfDueDate ? String(data.nfDueDate) : undefined,
     approvalStatus:
       data.approvalStatus === 'approved' || data.approvalStatus === 'rejected'
@@ -141,6 +142,7 @@ export async function createFinanceItem(
     actualValue: data.actualValue ?? null,
     winningCompany: data.winningCompany ?? null,
     nfReceived: data.nfReceived,
+    nfPaid: data.nfPaid === true,
     nfDueDate: data.nfDueDate ?? null,
     approvalStatus: data.approvalStatus ?? 'pending',
     approvedBy: data.approvedBy ?? null,

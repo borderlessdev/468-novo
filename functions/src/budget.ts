@@ -402,6 +402,7 @@ async function linkFinanceItem(budgetItemId: string, uid: string) {
         actualValue: null,
         winningCompany: null,
         nfReceived: false,
+        nfPaid: false,
         nfDueDate: null,
         approvalStatus: 'pending',
         clientBudgetAmount: Number(item.lineAmount ?? 0),

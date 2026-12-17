@@ -217,6 +217,13 @@ export function clientHomePath(): string {
   return '/orcamento'
 }
 
+/** Destino pós-convite do cliente: orçamento da visita (+ planejamento via nav). */
+export function clientPostInvitePath(visitId?: string | null): string {
+  const id = visitId?.trim()
+  if (!id) return clientHomePath()
+  return `/orcamento?visita=${encodeURIComponent(id)}`
+}
+
 export function clientNavPaths(): string[] {
   return ['/orcamento', '/planejamento', '/perfil']
 }

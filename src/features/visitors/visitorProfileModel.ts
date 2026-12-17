@@ -227,6 +227,8 @@ export function draftToProfileForm(
     departureTime: draft?.departureFlight?.time ?? '',
     hotelName: draft?.hotelName ?? '',
     notes: draft?.notes ?? '',
+    costCenter: draft?.costCenter ?? '',
+    country: draft?.country ?? 'Brasil',
     lgpdConsent: draft?.lgpdConsent === true,
   }
 }
@@ -322,6 +324,8 @@ export function profileFormToDraft(
     cpf: base.cpf,
     company: base.company,
     role: base.role,
+    costCenter: base.costCenter,
+    country: base.country,
     nationality: base.nationality,
     sex: base.sex,
     birthDate: base.birthDate,

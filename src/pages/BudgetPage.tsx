@@ -406,6 +406,23 @@ export function BudgetPage() {
     void loadItems()
   }, [loadItems])
 
+  // Deep-link do convite de cliente: /orcamento?visita=...
+  useEffect(() => {
+    const visita = searchParams.get('visita')?.trim()
+    if (!visita || loading) return
+    setVisitId(visita)
+    const visit = visits.find((v) => v.id === visita)
+    if (visit) {
+      const kind: ExperienceKindFilter = visit.eventKind === 'evento' ? 'eventos' : 'visitas'
+      if (kind !== experienceKind) {
+        setExperienceKind(kind)
+        localStorage.setItem(BUDGET_KIND_KEY, kind)
+      }
+    }
+    const match = budgets.find((budget) => budget.visitId === visita)
+    if (match) setSelectedId(match.id)
+  }, [searchParams, budgets, visits, loading, experienceKind])
+
   useEffect(() => {
     let budgetId = searchParams.get('budgetId')?.trim() || ''
     let shouldShow = searchParams.get('emailConfirmed') === '1'
