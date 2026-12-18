@@ -2,33 +2,9 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { getFirestore } from 'firebase-admin/firestore'
 import { callerIsPlatformAdmin } from './platformAdmin'
 import { escapeEmailHtml, sendResendEmail } from './resendEmail'
+import { NOTIFICATION_TYPES as TYPES, profileAllowsNotification } from './notificationPrefs'
 
 const db = getFirestore()
-const TYPES = new Set([
-  'visit_created', 'visit_status_changed', 'task_created', 'task_status_changed',
-  'task_due_soon', 'task_overdue', 'document_uploaded', 'document_pending',
-  'finance_nf_due', 'finance_nf_overdue', 'finance_approval', 'team_updated',
-  'activity_soon', 'activity_assigned', 'task_assigned', 'visit_soon',
-  'guest_confirmed', 'guest_registration',
-])
-
-function enabled(data: FirebaseFirestore.DocumentData, type: string): boolean {
-  const preferences = data.emailNotificationPreferences as Record<string, unknown> | undefined
-  return preferences?.[typeToPreference(type)] !== false
-}
-
-function typeToPreference(type: string): string {
-  return ({
-    task_due_soon: 'taskDueSoon', task_overdue: 'taskOverdue',
-    finance_nf_due: 'financeNfDue', finance_nf_overdue: 'financeNfOverdue',
-    finance_approval: 'financeApproval', visit_status_changed: 'visitStatusChanged',
-    visit_created: 'visitCreated', visit_soon: 'visitSoon', task_created: 'taskCreated',
-    task_status_changed: 'taskStatusChanged', document_uploaded: 'documentUploaded',
-    document_pending: 'documentPending', team_updated: 'teamUpdated', activity_soon: 'activitySoon',
-    activity_assigned: 'activityAssigned', task_assigned: 'taskAssigned',
-    guest_confirmed: 'guestConfirmed', guest_registration: 'guestRegistration',
-  } as Record<string, string>)[type] ?? type
-}
 
 export const dispatchNotificationEmail = onCall(
   { cors: true, invoker: 'public' },
@@ -51,7 +27,9 @@ export const dispatchNotificationEmail = onCall(
   if (!recipientSnap.exists) throw new HttpsError('not-found', 'Destinatário não encontrado.')
   const recipient = recipientSnap.data()!
   const email = String(recipient.email ?? '').trim()
-  if (!email || !enabled(recipient, type)) return { ok: true, skipped: 'preference' }
+  if (!email || !profileAllowsNotification(recipient, 'email', type)) {
+    return { ok: true, skipped: 'preference' }
+  }
 
   let href = String(input.href ?? '').trim()
   if (visitId) {

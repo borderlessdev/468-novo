@@ -16,6 +16,7 @@ import { logger } from 'firebase-functions'
 import { FieldValue, getFirestore, type DocumentData } from 'firebase-admin/firestore'
 import { sendTwilioMessage, type TwilioSendResult } from './twilio'
 import { sendResendEmail } from './resendEmail'
+import { isChannelEnabled, profileAllowsNotification } from './notificationPrefs'
 
 const db = getFirestore()
 
@@ -126,7 +127,7 @@ function visitorPayloadFromDraft(draft: Draft): Record<string, unknown> {
     role: draftString(draft, 'role') || null,
     costCenter: draftString(draft, 'costCenter') || null,
     country: draftString(draft, 'country') || null,
-    nationality: draftString(draft, 'nationality') || null
+    nationality: draftString(draft, 'nationality') || null,
     sex: draftString(draft, 'sex') || null,
     birthDate: draftString(draft, 'birthDate') || null,
     phone: draftString(draft, 'phone') || null,
@@ -351,14 +352,7 @@ async function createOwnerNotification(input: {
   type: 'guest_confirmed' | 'guest_registration'
   dedupeKey: string
 }): Promise<void> {
-  const prefsSnap = await db.collection('users').doc(input.ownerId).get()
-  const prefs = (prefsSnap.get('notificationPreferences') ?? {}) as Record<
-    string,
-    boolean
-  >
-  const prefKey =
-    input.type === 'guest_confirmed' ? 'guestConfirmed' : 'guestRegistration'
-  if (prefs[prefKey] === false) return
+  if (!(await isChannelEnabled(input.ownerId, 'bell', input.type))) return
 
   const recent = await db
     .collection('notifications')
@@ -526,7 +520,7 @@ export const onVisitGuestLinkWritten = onDocumentWritten(
       try {
         const ownerSnap = await db.collection('users').doc(ownerId).get()
         const ownerEmail = String(ownerSnap.get('email') ?? '').trim()
-        if (ownerEmail) {
+        if (ownerEmail && profileAllowsNotification(ownerSnap.data(), 'email', type)) {
           const message = buildOwnerEmail(visitTitle, drafts, confirmationStatus)
           await queueMail({
             to: ownerEmail,

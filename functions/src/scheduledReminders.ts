@@ -1,15 +1,19 @@
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { sendResendEmail } from './resendEmail'
+import { profileAllowsNotification } from './notificationPrefs'
 
 const db = getFirestore()
 const DAY = 86_400_000
 
-const preferenceByType: Record<string, string> = {
-  task_due_soon: 'taskDueSoon', task_overdue: 'taskOverdue',
-  finance_nf_due: 'financeNfDue', finance_nf_overdue: 'financeNfOverdue',
-  visit_soon: 'visitSoon', activity_soon: 'activitySoon', document_pending: 'documentPending',
-}
+type ReminderType =
+  | 'task_due_soon'
+  | 'task_overdue'
+  | 'finance_nf_due'
+  | 'finance_nf_overdue'
+  | 'visit_soon'
+  | 'activity_soon'
+  | 'document_pending'
 
 function dateOnly(value: Date): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(value)
@@ -17,12 +21,6 @@ function dateOnly(value: Date): string {
 
 function daysUntil(value: string, today: string): number {
   return Math.round((Date.parse(`${value}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY)
-}
-
-function enabled(profile: FirebaseFirestore.DocumentData, type: string, channel: 'email' | 'inapp') {
-  const field = channel === 'email' ? 'emailNotificationPreferences' : 'notificationPreferences'
-  const prefs = profile[field] as Record<string, unknown> | undefined
-  return prefs?.[preferenceByType[type]] !== false
 }
 
 type ReminderRecipient = { uid: string; orgRole: string; profile: FirebaseFirestore.DocumentData }
@@ -58,7 +56,7 @@ async function recipientForAssignee(
 async function deliver(input: {
   recipient: { uid: string; profile: FirebaseFirestore.DocumentData }
   visitId: string
-  type: keyof typeof preferenceByType
+  type: ReminderType
   entityId: string
   title: string
   body: string
@@ -66,12 +64,12 @@ async function deliver(input: {
   dedupeKey: string
 }) {
   const { recipient, ...notification } = input
-  if (enabled(recipient.profile, input.type, 'inapp')) {
+  if (profileAllowsNotification(recipient.profile, 'bell', input.type)) {
     await db.collection('notifications').add({
       recipientId: recipient.uid, ...notification, read: false, createdAt: FieldValue.serverTimestamp(),
     })
   }
-  if (!enabled(recipient.profile, input.type, 'email')) return
+  if (!profileAllowsNotification(recipient.profile, 'email', input.type)) return
   const email = String(recipient.profile.email ?? '').trim()
   if (!email) return
   const origin = (process.env.APP_ORIGIN || '').replace(/\/+$/, '')
@@ -99,7 +97,7 @@ export const sendDailyOperationalReminders = onSchedule(
       const visitId = visitDoc.id
       const recipients = await recipientsFor(visit)
       const title = String(visit.title ?? 'Visita')
-      const sendTo = (type: keyof typeof preferenceByType, entityId: string, subject: string, body: string, href: string, key: string, recipientsOverride = recipients) =>
+      const sendTo = (type: ReminderType, entityId: string, subject: string, body: string, href: string, key: string, recipientsOverride = recipients) =>
         Promise.all(recipientsOverride.map((recipient) => deliver({ recipient, visitId, type, entityId, title: subject, body, href, dedupeKey: key })))
 
       const startIn = daysUntil(String(visit.startDate ?? ''), today)

@@ -17,7 +17,6 @@ import {
   Settings,
   Users,
   Wallet,
-  X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { canManageOrgUsers, clientHomePath, isNavAllowed } from '@/lib/access'
@@ -75,7 +74,7 @@ export function AppSidebar({
       isOrgAdmin ||
       isNavAllowed('/configuracoes', role, isAdmin, modulePermissions, isOrgAdmin))
   const navGroups = isClientNav ? CLIENT_NAV_GROUPS : NAV_GROUPS
-  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const asideRef = useRef<HTMLElement>(null)
 
   // Collapsed: mark Vale (quadrado). Expandido: logo da pasta (whitelabel) ou Vale.
   const sidebarLogoSrc = collapsed
@@ -88,7 +87,7 @@ export function AppSidebar({
 
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    closeButtonRef.current?.focus()
+    asideRef.current?.focus({ preventScroll: true })
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
@@ -109,16 +108,18 @@ export function AppSidebar({
     <>
       <div
         className={cn(
-          'fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px] transition-opacity lg:hidden',
+          'fixed inset-0 z-40 cursor-pointer bg-black/50 backdrop-blur-[2px] transition-opacity lg:hidden',
           open ? 'opacity-100' : 'pointer-events-none opacity-0',
         )}
         onClick={onClose}
         aria-hidden={!open}
       />
       <aside
+        ref={asideRef}
+        tabIndex={-1}
         aria-label="Navegação principal"
         className={cn(
-          'fixed top-0 bottom-0 left-0 z-50 flex h-dvh min-h-dvh flex-col border-r border-border/70 bg-sidebar text-sidebar-foreground shadow-[4px_0_24px_rgba(0,0,0,0.12)] transition-all duration-200',
+          'fixed top-0 bottom-0 left-0 z-50 flex h-dvh outline-none min-h-dvh flex-col border-r border-border/70 bg-sidebar text-sidebar-foreground shadow-[4px_0_24px_rgba(0,0,0,0.12)] transition-all duration-200',
           collapsed ? 'w-[72px]' : 'w-64',
           open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
         )}
@@ -141,7 +142,7 @@ export function AppSidebar({
               'inline-flex shrink-0 items-center overflow-hidden rounded-lg transition-opacity hover:opacity-90',
               collapsed
                 ? 'h-9 w-9 justify-center'
-                : 'h-12 max-w-[calc(100%-2.75rem)]',
+                : 'h-12 max-w-full',
             )}
             aria-label="Ir para a página inicial"
             title="Página inicial"
@@ -160,18 +161,6 @@ export function AppSidebar({
               )}
             />
           </Link>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            className="cursor-pointer rounded-md p-1 text-sidebar-foreground/80 lg:hidden"
-            onClick={(event) => {
-              event.stopPropagation()
-              onClose()
-            }}
-            aria-label="Fechar menu"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
 
         <nav className="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto px-2.5 py-4">

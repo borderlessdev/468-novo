@@ -17,6 +17,7 @@ import {
 } from './inviteAcceptance'
 import { parseInviteButtonId } from './inviteWhatsApp'
 import { parseGuestRsvpButtonId } from './guestWhatsApp'
+import { isChannelEnabled } from './notificationPrefs'
 import {
   getMetaVerifyToken,
   normalizePhoneE164,
@@ -168,20 +169,22 @@ async function handleGuestRsvp(
 
   if (ownerId && visitId) {
     try {
-      await db.collection('notifications').add({
-        recipientId: ownerId,
-        type: 'guest_confirmed',
-        title:
-          nextStatus === 'confirmed'
-            ? 'Visitante confirmou presença via WhatsApp'
-            : 'Visitante recusou convite via WhatsApp',
-        body: `${visitorName} ${nextStatus === 'confirmed' ? 'confirmou presença' : 'informou que não poderá ir'} em "${experienceTitle}".`,
-        visitId,
-        entityId: guestLink.id,
-        href: `/experiencias/${visitId}`,
-        read: false,
-        createdAt: FieldValue.serverTimestamp(),
-      })
+      if (await isChannelEnabled(ownerId, 'bell', 'guest_confirmed')) {
+        await db.collection('notifications').add({
+          recipientId: ownerId,
+          type: 'guest_confirmed',
+          title:
+            nextStatus === 'confirmed'
+              ? 'Visitante confirmou presença via WhatsApp'
+              : 'Visitante recusou convite via WhatsApp',
+          body: `${visitorName} ${nextStatus === 'confirmed' ? 'confirmou presença' : 'informou que não poderá ir'} em "${experienceTitle}".`,
+          visitId,
+          entityId: guestLink.id,
+          href: `/experiencias/${visitId}`,
+          read: false,
+          createdAt: FieldValue.serverTimestamp(),
+        })
+      }
     } catch (error) {
       logger.warn('whatsappWebhook: falha ao criar notificação de RSVP', error)
     }

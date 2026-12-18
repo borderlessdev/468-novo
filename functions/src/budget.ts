@@ -10,6 +10,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { callerIsPlatformAdmin } from './platformAdmin'
 import { escapeEmailHtml, sendResendEmail } from './resendEmail'
+import { profileAllowsNotification } from './notificationPrefs'
 
 const db = getFirestore()
 
@@ -37,6 +38,8 @@ interface StaffRecipient {
   uid: string
   name: string
   email: string
+  bellEnabled: boolean
+  emailEnabled: boolean
 }
 
 async function collectBudgetStaffRecipients(
@@ -66,10 +69,13 @@ async function collectBudgetStaffRecipients(
   const userSnaps = await Promise.all(uids.map((id) => db.collection('users').doc(id).get()))
   return uids.map((id, idx) => {
     const snap = userSnaps[idx]
+    const profile = snap?.data()
     return {
       uid: id,
       name: String(snap?.get('name') ?? '').trim() || 'Equipe',
       email: String(snap?.get('email') ?? '').trim(),
+      bellEnabled: profileAllowsNotification(profile, 'bell', 'finance_approval'),
+      emailEnabled: profileAllowsNotification(profile, 'email', 'finance_approval'),
     }
   })
 }
@@ -130,7 +136,7 @@ async function notifyBudgetDecision(input: {
         : `${clientName} · ${input.visitTitle} — ${input.description} (${amount}).`
 
   await Promise.all(
-    staffRecipients.map((staff) =>
+    staffRecipients.filter((staff) => staff.bellEnabled).map((staff) =>
       db
         .collection('notifications')
         .add({
@@ -223,7 +229,7 @@ async function notifyBudgetDecision(input: {
 
   const emailed = new Set<string>(clientEmail ? [clientEmail.toLowerCase()] : [])
   for (const staff of staffRecipients) {
-    if (!staff.email) continue
+    if (!staff.email || !staff.emailEnabled) continue
     const normalized = staff.email.toLowerCase()
     if (emailed.has(normalized)) continue
     emailed.add(normalized)
@@ -674,29 +680,31 @@ async function notifyBudgetRevision(input: {
   const orcamentoUrl = `${origin}/orcamento`
 
   // 1) Notificação in-app (sino / /notificacoes) para o cliente
-  await db
-    .collection('notifications')
-    .add({
-      recipientId: input.clientUid,
-      type: 'finance_approval',
-      title: 'Orçamento atualizado após seu pedido de mudança',
-      body: `${visitTitle} — ${input.description} (${amount}). Revise e responda o item.`,
-      visitId: input.visitId || undefined,
-      entityId: input.budgetItemId,
-      href: '/orcamento',
-      read: false,
-      actorId: input.actorUid,
-      actorName,
-      dedupeKey: `budget-revision:${input.budgetItemId}:${input.revisedAt}:${input.clientUid}`,
-      createdAt: FieldValue.serverTimestamp(),
-    })
-    .catch((error) => {
-      logger.error('Falha ao gravar notificação de revisão de orçamento', {
+  if (profileAllowsNotification(clientSnap.data(), 'bell', 'finance_approval')) {
+    await db
+      .collection('notifications')
+      .add({
         recipientId: input.clientUid,
-        budgetItemId: input.budgetItemId,
-        error: error instanceof Error ? error.message : String(error),
+        type: 'finance_approval',
+        title: 'Orçamento atualizado após seu pedido de mudança',
+        body: `${visitTitle} — ${input.description} (${amount}). Revise e responda o item.`,
+        visitId: input.visitId || undefined,
+        entityId: input.budgetItemId,
+        href: '/orcamento',
+        read: false,
+        actorId: input.actorUid,
+        actorName,
+        dedupeKey: `budget-revision:${input.budgetItemId}:${input.revisedAt}:${input.clientUid}`,
+        createdAt: FieldValue.serverTimestamp(),
       })
-    })
+      .catch((error) => {
+        logger.error('Falha ao gravar notificação de revisão de orçamento', {
+          recipientId: input.clientUid,
+          budgetItemId: input.budgetItemId,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      })
+  }
 
   // 2) E-mail via Resend para o cliente
   if (!clientEmail) return
@@ -909,7 +917,7 @@ async function notifyBudgetEmailConfirmed(input: {
 
   // 1) Notificação in-app para criador + admins da empresa
   await Promise.all(
-    staffRecipients.map((staff) =>
+    staffRecipients.filter((staff) => staff.bellEnabled).map((staff) =>
       db
         .collection('notifications')
         .add({
@@ -939,7 +947,7 @@ async function notifyBudgetEmailConfirmed(input: {
   // 2) E-mail para criador + admins da empresa
   const emailed = new Set<string>()
   for (const staff of staffRecipients) {
-    if (!staff.email) continue
+    if (!staff.email || !staff.emailEnabled) continue
     const normalized = staff.email.toLowerCase()
     if (emailed.has(normalized)) continue
     emailed.add(normalized)

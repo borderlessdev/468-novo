@@ -42,100 +42,117 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   guestRegistration: true,
 }
 
+export type NotificationPreferenceGroup =
+  | 'Tarefas'
+  | 'Programação'
+  | 'Experiências'
+  | 'Financeiro'
+  | 'Portal'
+
+export const NOTIFICATION_PREFERENCE_GROUPS: NotificationPreferenceGroup[] = [
+  'Tarefas',
+  'Programação',
+  'Experiências',
+  'Financeiro',
+  'Portal',
+]
+
+/** Só tipos que o sistema realmente emite; os demais seguem no perfil por compatibilidade. */
 export const NOTIFICATION_PREFERENCE_ITEMS: {
   key: keyof NotificationPreferences
+  group: NotificationPreferenceGroup
   label: string
   description: string
 }[] = [
   {
     key: 'taskDueSoon',
+    group: 'Tarefas',
     label: 'Prazos de tarefas',
-    description: 'Avisos quando uma tarefa estiver perto do vencimento',
+    description: 'Tarefa sua perto do vencimento',
   },
   {
     key: 'taskOverdue',
+    group: 'Tarefas',
     label: 'Tarefas atrasadas',
-    description: 'Quando uma tarefa passar do prazo sem conclusão',
-  },
-  {
-    key: 'financeNfDue',
-    label: 'Vencimento de NF',
-    description: 'Lembretes de notas fiscais com data de vencimento próxima',
-  },
-  {
-    key: 'financeNfOverdue',
-    label: 'NF atrasada',
-    description: 'Quando a nota fiscal já passou do vencimento e não foi recebida',
-  },
-  {
-    key: 'financeApproval',
-    label: 'Aprovação financeira',
-    description: 'Quando uma linha financeira for aprovada ou rejeitada',
-  },
-  {
-    key: 'visitSoon',
-    label: 'Visitas próximas',
-    description: 'Avisos de visitas que começam em até 2 dias',
-  },
-  {
-    key: 'documentPending',
-    label: 'Documentos pendentes',
-    description: 'Placeholders sem arquivo ou visitas ativas sem documentos',
-  },
-  {
-    key: 'guestConfirmed',
-    label: 'Confirmação do portal',
-    description: 'Quando o visitante confirma ou recusa pelo link do portal',
-  },
-  {
-    key: 'guestRegistration',
-    label: 'Cadastro pelo portal',
-    description: 'Quando um visitante envia dados pelo link de cadastro da visita',
-  },
-  {
-    key: 'visitStatusChanged',
-    label: 'Status de visitas',
-    description: 'Quando o status de uma visita for alterado',
-  },
-  {
-    key: 'visitCreated',
-    label: 'Novas visitas',
-    description: 'Quando uma nova visita for criada na sua equipe',
+    description: 'Tarefa sua passou do prazo sem conclusão',
   },
   {
     key: 'taskCreated',
+    group: 'Tarefas',
     label: 'Novas tarefas',
-    description: 'Quando uma tarefa for adicionada a uma visita',
+    description: 'Tarefa adicionada a uma experiência',
   },
   {
     key: 'taskStatusChanged',
+    group: 'Tarefas',
     label: 'Status de tarefas',
-    description: 'Quando uma tarefa mudar de status',
-  },
-  {
-    key: 'documentUploaded',
-    label: 'Documentos',
-    description: 'Quando um documento for enviado a uma visita',
-  },
-  {
-    key: 'teamUpdated',
-    label: 'Equipe',
-    description: 'Quando a equipe de uma visita for atualizada',
-  },
-  {
-    key: 'activitySoon',
-    label: 'Programação próxima',
-    description: 'Avisos de atividades nas próximas 24 horas',
-  },
-  {
-    key: 'activityAssigned',
-    label: 'Responsável na programação',
-    description: 'Quando você for atribuído como responsável de uma atividade',
+    description: 'Tarefa mudou de status',
   },
   {
     key: 'taskAssigned',
+    group: 'Tarefas',
     label: 'Responsável em tarefa',
-    description: 'Quando uma tarefa for atribuída a você',
+    description: 'Tarefa atribuída a você',
+  },
+  {
+    key: 'activitySoon',
+    group: 'Programação',
+    label: 'Programação próxima',
+    description: 'Atividades nas próximas 24 horas',
+  },
+  {
+    key: 'activityAssigned',
+    group: 'Programação',
+    label: 'Responsável na programação',
+    description: 'Você foi definido como responsável de uma atividade',
+  },
+  {
+    key: 'visitCreated',
+    group: 'Experiências',
+    label: 'Novas experiências',
+    description: 'Experiência criada na sua equipe',
+  },
+  {
+    key: 'visitSoon',
+    group: 'Experiências',
+    label: 'Experiências próximas',
+    description: 'Experiências que começam em até 2 dias',
+  },
+  {
+    key: 'documentPending',
+    group: 'Experiências',
+    label: 'Documentos pendentes',
+    description: 'Placeholders sem arquivo ou experiências ativas sem documentos',
+  },
+  {
+    key: 'financeNfDue',
+    group: 'Financeiro',
+    label: 'Vencimento de NF',
+    description: 'Nota fiscal com vencimento próximo',
+  },
+  {
+    key: 'financeNfOverdue',
+    group: 'Financeiro',
+    label: 'NF atrasada',
+    description: 'Nota fiscal vencida e ainda não recebida',
+  },
+  {
+    key: 'financeApproval',
+    group: 'Financeiro',
+    label: 'Orçamento e aprovações',
+    description: 'Itens aprovados, recusados ou revisados no orçamento',
+  },
+  {
+    key: 'guestConfirmed',
+    group: 'Portal',
+    label: 'Confirmação de presença',
+    description: 'Visitante confirmou ou recusou pelo portal ou WhatsApp',
+  },
+  {
+    key: 'guestRegistration',
+    group: 'Portal',
+    label: 'Cadastro pelo portal',
+    description: 'Visitante enviou dados pelo link de cadastro',
   },
 ]
 

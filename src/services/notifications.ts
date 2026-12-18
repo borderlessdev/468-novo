@@ -13,7 +13,10 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore'
-import { isNotificationTypeEnabled } from '@/lib/notificationPreferences'
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  isNotificationTypeEnabled,
+} from '@/lib/notificationPreferences'
 import { httpsCallable } from 'firebase/functions'
 import { db, functions } from '@/lib/firebase'
 import { getUserNotificationPreferences } from '@/services/users'
@@ -99,8 +102,15 @@ export async function createNotification(
     return null
   }
 
-  const preferences =
-    options?.preferences ?? (await getUserNotificationPreferences(input.recipientId))
+  let preferences = options?.preferences ?? DEFAULT_NOTIFICATION_PREFERENCES
+  if (!options?.preferences) {
+    try {
+      preferences = await getUserNotificationPreferences(input.recipientId)
+    } catch (error) {
+      // Sem acesso ao perfil do destinatário, vale o padrão (tudo ligado) para não perder o alerta.
+      console.warn('Failed to read notification preferences', error)
+    }
+  }
   let notificationId: string | null = null
   if (isNotificationTypeEnabled(input.type, preferences)) {
     const ref = await addDoc(col, {

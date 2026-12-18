@@ -7,7 +7,6 @@ import {
   Settings,
   Shield,
   Users,
-  X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
@@ -36,13 +35,13 @@ export function MasterShell() {
     location.pathname === '/empresas' || location.pathname === '/empresas/'
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
-  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const asideRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     if (!mobileOpen) return
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    closeButtonRef.current?.focus()
+    asideRef.current?.focus({ preventScroll: true })
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setMobileOpen(false)
     }
@@ -65,7 +64,7 @@ export function MasterShell() {
     <div className="flex min-h-dvh items-start bg-background">
       <div
         className={cn(
-          'fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px] transition-opacity lg:hidden',
+          'fixed inset-0 z-40 cursor-pointer bg-black/50 backdrop-blur-[2px] transition-opacity lg:hidden',
           mobileOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
         )}
         onClick={() => setMobileOpen(false)}
@@ -73,9 +72,11 @@ export function MasterShell() {
       />
 
       <aside
+        ref={asideRef}
+        tabIndex={-1}
         aria-label="Console master"
         className={cn(
-          'fixed top-0 bottom-0 left-0 z-50 flex h-dvh min-h-dvh flex-col border-r border-border/70 bg-sidebar text-sidebar-foreground shadow-[4px_0_24px_rgba(0,0,0,0.12)] transition-all duration-200',
+          'fixed top-0 bottom-0 left-0 z-50 flex h-dvh outline-none min-h-dvh flex-col border-r border-border/70 bg-sidebar text-sidebar-foreground shadow-[4px_0_24px_rgba(0,0,0,0.12)] transition-all duration-200',
           collapsed ? 'w-[72px]' : 'w-64',
           mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
         )}
@@ -109,15 +110,6 @@ export function MasterShell() {
               )}
             />
           </Link>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            className="cursor-pointer rounded-md p-1 text-sidebar-foreground/80 lg:hidden"
-            onClick={() => setMobileOpen(false)}
-            aria-label="Fechar menu"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
 
         {!collapsed ? (
