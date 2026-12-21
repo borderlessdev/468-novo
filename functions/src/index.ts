@@ -639,6 +639,7 @@ export {
   reviseBudgetItem,
   getBudgetEmailConfirmation,
   confirmBudgetItemEmail,
+  ensureClientVisitLinks,
 } from './budget'
 export { dispatchNotificationEmail, sendVisitSummaryEmail } from './notificationEmail'
 export { sendDailyOperationalReminders } from './scheduledReminders'

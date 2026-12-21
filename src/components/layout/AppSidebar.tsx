@@ -109,7 +109,7 @@ export function AppSidebar({
       <div
         className={cn(
           'fixed inset-0 z-40 cursor-pointer bg-black/50 backdrop-blur-[2px] transition-opacity lg:hidden',
-          open ? 'opacity-100' : 'pointer-events-none opacity-0',
+          open ? 'opacity-100' : 'pointer-events-none hidden opacity-0',
         )}
         onClick={onClose}
         aria-hidden={!open}

@@ -10,6 +10,7 @@ import {
   MapPin,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { CyclePeriodFields } from '@/components/shared/CyclePeriodFields'
 import { EmptyState } from '@/components/shared/PageHeader'
 import { ListRowLink, SectionCardHeader } from '@/components/shared/ListRow'
@@ -105,6 +106,7 @@ export function DashboardPage() {
     cycleEnd,
     setCycleStart,
     setCycleEnd,
+    setCycleRange,
     resetCycle,
   } = useCyclePeriod({ notify: true })
   const canViewAllPendingTasks = isPlatformAdmin || isOrgAdmin || role === 'admin'
@@ -500,7 +502,31 @@ export function DashboardPage() {
                 compact
                 icon={MapPin}
                 title="Nenhum evento no ciclo"
-                description="Ajuste o período do ciclo ou cadastre uma nova experiência."
+                description={
+                  visits.length > 0
+                    ? 'Há experiências fora deste período. Amplie o ciclo para vê-las.'
+                    : 'Ajuste o período do ciclo ou cadastre uma nova experiência.'
+                }
+                action={
+                  visits.length > 0 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const starts = visits.map((visit) => visit.startDate).filter(Boolean)
+                        const ends = visits.map((visit) => visit.endDate || visit.startDate).filter(Boolean)
+                        if (starts.length === 0) return
+                        setCycleRange(
+                          starts.reduce((min, value) => (value < min ? value : min)),
+                          ends.reduce((max, value) => (value > max ? value : max)),
+                        )
+                      }}
+                    >
+                      Mostrar experiências fora do ciclo
+                    </Button>
+                  ) : undefined
+                }
               />
             ) : (
               displayedVisits.map((visit) => (

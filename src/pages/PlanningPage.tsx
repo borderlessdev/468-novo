@@ -82,6 +82,7 @@ import { listVisits, syncVisitProgress } from '@/services/visits'
 import { createTask, deleteTask, listTasks, updateTask } from '@/services/tasks'
 import { notifyAssignees, notifyVisitStakeholders } from '@/services/notifications'
 import { listOrganizationMembers } from '@/services/organizations'
+import { ensureClientVisitLinks } from '@/services/budgets'
 import { getUsersByIds } from '@/services/users'
 import type { Task, TaskChecklistItem, TaskStatus, UserProfile, Visit } from '@/types'
 
@@ -587,6 +588,9 @@ export function PlanningPage() {
     void (async () => {
       setLoading(true)
       try {
+        if (role === 'client') {
+          await ensureClientVisitLinks()
+        }
         setVisits(await listVisits(activeOrgId, user.uid, isAdmin, role))
       } catch (error) {
         console.error(error)
@@ -620,7 +624,7 @@ export function PlanningPage() {
   }, [loadTasks])
 
   useEffect(() => {
-    if (!activeOrgId) {
+    if (!activeOrgId || role === 'client') {
       setTeamMembers([])
       return
     }
@@ -655,7 +659,7 @@ export function PlanningPage() {
     return () => {
       cancelled = true
     }
-  }, [activeOrgId])
+  }, [activeOrgId, role])
 
   const hasActiveFilters =
     assigneeFilter !== 'todos' || taskSearch.trim().length > 0 || dueFilter !== 'todas'
@@ -1242,7 +1246,7 @@ export function PlanningPage() {
           title={role === 'client' ? 'Nenhuma experiência vinculada' : 'Nenhuma experiência em planejamento'}
           description={
             role === 'client'
-              ? 'O quadro de tarefas aparece quando a equipe publica um orçamento de uma experiência sua.'
+              ? 'Quando a equipe vincular você a uma experiência (ou publicar um orçamento), o quadro aparece aqui.'
               : 'Cadastre uma experiência para montar o quadro de tarefas.'
           }
         />

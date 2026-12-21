@@ -18,7 +18,7 @@ import {
   isNotificationTypeEnabled,
 } from '@/lib/notificationPreferences'
 import { httpsCallable } from 'firebase/functions'
-import { db, functions } from '@/lib/firebase'
+import { auth, db, functions } from '@/lib/firebase'
 import { getUserNotificationPreferences } from '@/services/users'
 import type {
   Notification,
@@ -122,7 +122,7 @@ export async function createNotification(
       entityId: input.entityId ?? null,
       href: input.href ?? null,
       read: input.read ?? false,
-      actorId: input.actorId ?? null,
+      actorId: input.actorId ?? auth.currentUser?.uid ?? null,
       actorName: input.actorName ?? null,
       dedupeKey: input.dedupeKey ?? null,
       createdAt: serverTimestamp(),

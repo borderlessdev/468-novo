@@ -8,5 +8,6 @@ test('smoke: login page loads', async ({ page }) => {
 
 test('smoke: cadastro page loads', async ({ page }) => {
   await page.goto('/cadastro')
-  await expect(page.getByLabel(/^nome$/i)).toBeVisible()
+  await expect(page.getByRole('heading', { name: /convite necessário/i })).toBeVisible()
+  await expect(page.getByRole('link', { name: /entrar/i })).toBeVisible()
 })

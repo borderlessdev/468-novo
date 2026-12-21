@@ -197,7 +197,7 @@ export function LoginPage() {
             : existingAccountNotice
               ? 'Este e-mail já possui conta. Digite a senha atual ou use “Esqueceu a senha?” para redefinir — o convite continua válido.'
               : 'Este e-mail já possui conta. Entre com a senha atual (a que o administrador enviou) para vincular à empresa.'
-          : 'Acesse sua conta para gerenciar as operações.'
+          : 'Acesse sua conta para continuar.'
       }
     >
       <form onSubmit={onSubmit} className="space-y-4">

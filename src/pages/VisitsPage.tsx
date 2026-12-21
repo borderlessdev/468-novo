@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/shared/PageHeader'
 import { VisitStatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -339,24 +339,24 @@ export function VisitsPage() {
               <Label htmlFor="visits-start-date" className="text-xs text-muted-foreground">
                 {experienceTab === 'periodo' ? 'Período de' : 'Data de início'}
               </Label>
-              <Input
+              <DatePicker
                 id="visits-start-date"
-                type="date"
                 value={startDateFilter}
                 max={endDateFilter || undefined}
-                onChange={(event) => setStartDateFilter(event.target.value)}
+                onChange={setStartDateFilter}
+                aria-label="Data de início"
               />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="visits-end-date" className="text-xs text-muted-foreground">
                 {experienceTab === 'periodo' ? 'Período até' : 'Data final'}
               </Label>
-              <Input
+              <DatePicker
                 id="visits-end-date"
-                type="date"
                 value={endDateFilter}
                 min={startDateFilter || undefined}
-                onChange={(event) => setEndDateFilter(event.target.value)}
+                onChange={setEndDateFilter}
+                aria-label="Data final"
               />
             </div>
             {experienceTab === 'periodo' ? (

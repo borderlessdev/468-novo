@@ -379,6 +379,46 @@ export const publishBudget = onCall({ cors: true, invoker: 'public' }, async (re
   return { ok: true }
 })
 
+/** Repara visitas publicadas sem o cliente em clientUserIds (orçamento visível, planejamento vazio). */
+export const ensureClientVisitLinks = onCall(
+  { cors: true, invoker: 'public' },
+  async (request) => {
+    if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'Faça login.')
+    const uid = request.auth.uid
+    const profile = await db.collection('users').doc(uid).get()
+    if (profile.get('role') !== 'client') {
+      return { ok: true, updated: 0 }
+    }
+
+    const snap = await db
+      .collection('budgets')
+      .where('clientUserId', '==', uid)
+      .where('status', '==', 'published')
+      .get()
+
+    let updated = 0
+    for (const budgetDoc of snap.docs) {
+      const visitId = String(budgetDoc.get('visitId') ?? '').trim()
+      const orgId = String(budgetDoc.get('orgId') ?? '').trim()
+      if (!visitId) continue
+      const visitRef = db.collection('visits').doc(visitId)
+      const visitSnap = await visitRef.get()
+      if (!visitSnap.exists) continue
+      if (orgId && String(visitSnap.get('orgId') ?? '') !== orgId) continue
+      const current = visitSnap.get('clientUserIds')
+      const ids = Array.isArray(current) ? current.map(String) : []
+      if (ids.includes(uid)) continue
+      await visitRef.update({
+        clientUserIds: FieldValue.arrayUnion(uid),
+        updatedAt: FieldValue.serverTimestamp(),
+      })
+      updated += 1
+    }
+
+    return { ok: true, updated }
+  },
+)
+
 async function linkFinanceItem(budgetItemId: string, uid: string) {
   const itemRef = db.collection('budgetItems').doc(budgetItemId)
   const financeRef = db.collection('financeItems').doc(financeDocId(budgetItemId))

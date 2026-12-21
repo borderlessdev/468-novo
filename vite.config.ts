@@ -13,4 +13,21 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/firebase')) return 'firebase'
+          if (id.includes('node_modules/echarts')) return 'echarts'
+          if (
+            id.includes('node_modules/xlsx') ||
+            id.includes('node_modules/jspdf') ||
+            id.includes('node_modules/docx')
+          ) {
+            return 'export'
+          }
+        },
+      },
+    },
+  },
 })

@@ -35,14 +35,39 @@ service firebase.storage {
       return field is list ? field : [];
     }
 
+    function userRole() {
+      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isClientUser() {
+      return isSignedIn() && userRole() == 'client';
+    }
+
+    function isOrgAdminOf(orgId) {
+      return isSignedIn()
+        && firestore.exists(/databases/(default)/documents/organizationMembers/$(orgId + '_' + request.auth.uid))
+        && firestore.get(/databases/(default)/documents/organizationMembers/$(orgId + '_' + request.auth.uid)).data.orgRole == 'org_admin';
+    }
+
     function canReadVisit(visitId) {
       let visit = visitData(visitId);
-      return canAccessOrg(visit.orgId);
+      return canAccessOrg(visit.orgId)
+        && (
+          !isClientUser()
+          || request.auth.uid in memberIds(visit.clientUserIds)
+        );
     }
 
     function canWriteVisit(visitId) {
       let visit = visitData(visitId);
-      return canAccessOrg(visit.orgId);
+      return canAccessOrg(visit.orgId)
+        && !isClientUser()
+        && (
+          isPlatformAdmin()
+          || isOrgAdminOf(visit.orgId)
+          || visit.ownerId == request.auth.uid
+          || request.auth.uid in memberIds(visit.teamMemberIds)
+        );
     }
 
     function isImage() {
@@ -64,7 +89,15 @@ service firebase.storage {
 
     // Fotos de perfil: cada usuário gerencia a própria pasta.
     match /profiles/{userId}/{fileName} {
-      allow read: if isSignedIn();
+      allow read: if isSignedIn() && (
+        request.auth.uid == userId
+        || isPlatformAdmin()
+        || (
+          firestore.exists(/databases/(default)/documents/users/$(userId))
+          && firestore.get(/databases/(default)/documents/users/$(userId)).data.orgId is string
+          && firestore.get(/databases/(default)/documents/users/$(userId)).data.orgId == userOrgId()
+        )
+      );
 
       allow write: if isSignedIn()
         && request.auth.uid == userId

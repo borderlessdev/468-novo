@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import { AuthProvider } from '@/contexts/AuthContext'
@@ -16,32 +17,98 @@ import { GuestPortalPage } from '@/pages/GuestPortalPage'
 import { CommunityConfirmationPage } from '@/pages/CommunityConfirmationPage'
 import { BudgetEmailConfirmPage } from '@/pages/BudgetEmailConfirmPage'
 import { PrivacyPolicyPage } from '@/pages/PrivacyPolicyPage'
-import { DashboardPage } from '@/pages/DashboardPage'
-import { OperationsPage } from '@/pages/OperationsPage'
-import { VisitDetailPage } from '@/pages/VisitDetailPage'
-import { VisitsPage } from '@/pages/VisitsPage'
-import { VisitorsPage } from '@/pages/VisitorsPage'
-import { AgendaPage } from '@/pages/AgendaPage'
-import { PlanningPage } from '@/pages/PlanningPage'
-import { BudgetPage } from '@/pages/BudgetPage'
-import { FinancePage } from '@/pages/FinancePage'
-import { RevenuePage } from '@/pages/RevenuePage'
-import { ReportsPage } from '@/pages/ReportsPage'
-import { EmailLogsPage } from '@/pages/EmailLogsPage'
-import { NotificationsPage } from '@/pages/NotificationsPage'
-import { SettingsPage } from '@/pages/SettingsPage'
-import { PlaybooksPage } from '@/pages/PlaybooksPage'
-import ProfilePage from '@/pages/ProfilePage'
-import { TrashPage } from '@/pages/TrashPage'
-import { HelpPage } from '@/pages/HelpPage'
-import { OrganizationsPage } from '@/pages/OrganizationsPage'
-import { OrganizationsPastasPage } from '@/pages/OrganizationsPastasPage'
-import { OrganizationDetailPage } from '@/pages/OrganizationDetailPage'
-import { MasterUsersPage } from '@/pages/MasterUsersPage'
-import { MasterTrashPage } from '@/pages/MasterTrashPage'
-import { ClientsPage } from '@/pages/ClientsPage'
-import { UsersPage } from '@/pages/UsersPage'
+import { Skeleton } from '@/components/ui/skeleton'
 import { MasterShell } from '@/components/layout/MasterShell'
+
+const DashboardPage = lazy(() =>
+  import('@/pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+)
+const OperationsPage = lazy(() =>
+  import('@/pages/OperationsPage').then((m) => ({ default: m.OperationsPage })),
+)
+const VisitDetailPage = lazy(() =>
+  import('@/pages/VisitDetailPage').then((m) => ({ default: m.VisitDetailPage })),
+)
+const VisitsPage = lazy(() =>
+  import('@/pages/VisitsPage').then((m) => ({ default: m.VisitsPage })),
+)
+const VisitorsPage = lazy(() =>
+  import('@/pages/VisitorsPage').then((m) => ({ default: m.VisitorsPage })),
+)
+const AgendaPage = lazy(() =>
+  import('@/pages/AgendaPage').then((m) => ({ default: m.AgendaPage })),
+)
+const PlanningPage = lazy(() =>
+  import('@/pages/PlanningPage').then((m) => ({ default: m.PlanningPage })),
+)
+const BudgetPage = lazy(() =>
+  import('@/pages/BudgetPage').then((m) => ({ default: m.BudgetPage })),
+)
+const FinancePage = lazy(() =>
+  import('@/pages/FinancePage').then((m) => ({ default: m.FinancePage })),
+)
+const RevenuePage = lazy(() =>
+  import('@/pages/RevenuePage').then((m) => ({ default: m.RevenuePage })),
+)
+const ReportsPage = lazy(() =>
+  import('@/pages/ReportsPage').then((m) => ({ default: m.ReportsPage })),
+)
+const EmailLogsPage = lazy(() =>
+  import('@/pages/EmailLogsPage').then((m) => ({ default: m.EmailLogsPage })),
+)
+const NotificationsPage = lazy(() =>
+  import('@/pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
+)
+const SettingsPage = lazy(() =>
+  import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+)
+const PlaybooksPage = lazy(() =>
+  import('@/pages/PlaybooksPage').then((m) => ({ default: m.PlaybooksPage })),
+)
+const ProfilePage = lazy(() => import('@/pages/ProfilePage'))
+const TrashPage = lazy(() =>
+  import('@/pages/TrashPage').then((m) => ({ default: m.TrashPage })),
+)
+const HelpPage = lazy(() =>
+  import('@/pages/HelpPage').then((m) => ({ default: m.HelpPage })),
+)
+const OrganizationsPage = lazy(() =>
+  import('@/pages/OrganizationsPage').then((m) => ({ default: m.OrganizationsPage })),
+)
+const OrganizationsPastasPage = lazy(() =>
+  import('@/pages/OrganizationsPastasPage').then((m) => ({
+    default: m.OrganizationsPastasPage,
+  })),
+)
+const OrganizationDetailPage = lazy(() =>
+  import('@/pages/OrganizationDetailPage').then((m) => ({
+    default: m.OrganizationDetailPage,
+  })),
+)
+const MasterUsersPage = lazy(() =>
+  import('@/pages/MasterUsersPage').then((m) => ({ default: m.MasterUsersPage })),
+)
+const MasterTrashPage = lazy(() =>
+  import('@/pages/MasterTrashPage').then((m) => ({ default: m.MasterTrashPage })),
+)
+const ClientsPage = lazy(() =>
+  import('@/pages/ClientsPage').then((m) => ({ default: m.ClientsPage })),
+)
+const UsersPage = lazy(() =>
+  import('@/pages/UsersPage').then((m) => ({ default: m.UsersPage })),
+)
+
+function RouteFallback() {
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center p-6">
+      <div className="w-full max-w-md space-y-3">
+        <Skeleton className="h-10 w-2/3" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-24 w-full" />
+      </div>
+    </div>
+  )
+}
 
 function LegacyAgendaRedirect() {
   const { search } = useLocation()
@@ -66,6 +133,7 @@ export default function App() {
       <OrgProvider>
       <BrowserRouter>
         <TrashToastNavigator />
+        <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route element={<PublicOnlyRoute />}>
             <Route path="/login" element={<LoginPage />} />
@@ -126,6 +194,7 @@ export default function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
       <Toaster richColors closeButton position="top-right" />
       </OrgProvider>

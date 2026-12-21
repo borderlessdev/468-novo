@@ -37,32 +37,8 @@ export interface GuestLookupResult {
   found: boolean
   visitor?: {
     name: string
-    document?: string
-    cpf?: string
     company?: string
     role?: string
-    nationality?: string
-    sex?: string
-    birthDate?: string
-    phone?: string
-    email?: string
-    emergencyPhone?: string
-    neighborhood?: string
-    weightKg?: number
-    shoeSize?: number
-    shirtSize?: string
-    dietaryHasRestriction?: boolean
-    dietaryRestriction?: string
-    mobilityReduced?: boolean
-    mobilityNotes?: string
-    comorbidity?: boolean
-    comorbidityNotes?: string
-    specialAttention?: boolean
-    specialAttentionNotes?: string
-    language?: string
-    whatsapp?: string
-    hotelName?: string
-    notes?: string
   }
 }
 
@@ -137,48 +113,8 @@ export const guestLookupVisitorByName = onCall(
       found: true,
       visitor: {
         name: String(data.name ?? ''),
-        document: data.document ? String(data.document) : undefined,
-        cpf: data.cpf ? String(data.cpf) : undefined,
         company: data.company ? String(data.company) : undefined,
         role: data.role ? String(data.role) : undefined,
-        nationality: data.nationality ? String(data.nationality) : undefined,
-        sex: data.sex ? String(data.sex) : undefined,
-        birthDate: data.birthDate ? String(data.birthDate) : undefined,
-        phone: data.phone ? String(data.phone) : undefined,
-        email: data.email ? String(data.email) : undefined,
-        emergencyPhone: data.emergencyPhone
-          ? String(data.emergencyPhone)
-          : undefined,
-        neighborhood: data.neighborhood ? String(data.neighborhood) : undefined,
-        weightKg: data.weightKg != null ? Number(data.weightKg) : undefined,
-        shoeSize: data.shoeSize != null ? Number(data.shoeSize) : undefined,
-        shirtSize: data.shirtSize ? String(data.shirtSize) : undefined,
-        dietaryHasRestriction:
-          data.dietaryHasRestriction == null
-            ? undefined
-            : data.dietaryHasRestriction === true,
-        dietaryRestriction: data.dietaryRestriction
-          ? String(data.dietaryRestriction)
-          : undefined,
-        mobilityReduced:
-          data.mobilityReduced == null ? undefined : data.mobilityReduced === true,
-        mobilityNotes: data.mobilityNotes ? String(data.mobilityNotes) : undefined,
-        comorbidity:
-          data.comorbidity == null ? undefined : data.comorbidity === true,
-        comorbidityNotes: data.comorbidityNotes
-          ? String(data.comorbidityNotes)
-          : undefined,
-        specialAttention:
-          data.specialAttention == null
-            ? undefined
-            : data.specialAttention === true,
-        specialAttentionNotes: data.specialAttentionNotes
-          ? String(data.specialAttentionNotes)
-          : undefined,
-        language: data.language ? String(data.language) : undefined,
-        whatsapp: data.whatsapp ? String(data.whatsapp) : undefined,
-        hotelName: data.hotelName ? String(data.hotelName) : undefined,
-        notes: data.notes ? String(data.notes) : undefined,
       },
     }
   },

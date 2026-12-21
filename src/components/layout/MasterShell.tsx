@@ -65,7 +65,7 @@ export function MasterShell() {
       <div
         className={cn(
           'fixed inset-0 z-40 cursor-pointer bg-black/50 backdrop-blur-[2px] transition-opacity lg:hidden',
-          mobileOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
+          mobileOpen ? 'opacity-100' : 'pointer-events-none hidden opacity-0',
         )}
         onClick={() => setMobileOpen(false)}
         aria-hidden={!mobileOpen}

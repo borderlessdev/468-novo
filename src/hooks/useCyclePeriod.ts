@@ -75,6 +75,18 @@ export function useCyclePeriod(options?: { notify?: boolean }) {
     [cycleStart, notifyChange],
   )
 
+  const setCycleRange = useCallback(
+    (startIso: string, endIso: string) => {
+      if (!startIso || !endIso) return
+      const next = normalizeCycleRange(startIso, endIso)
+      setCycleStartState(next.startIso)
+      setCycleEndState(next.endIso)
+      writeStoredCycle(next.startIso, next.endIso)
+      notifyChange(next.startIso, next.endIso)
+    },
+    [notifyChange],
+  )
+
   const resetCycle = useCallback(() => {
     setCycleStartState(defaultCycle.startIso)
     setCycleEndState(defaultCycle.endIso)
@@ -97,6 +109,7 @@ export function useCyclePeriod(options?: { notify?: boolean }) {
     range,
     setCycleStart,
     setCycleEnd,
+    setCycleRange,
     resetCycle,
   }
 }

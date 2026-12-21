@@ -27,6 +27,15 @@ const callPublishBudget = httpsCallable<{ budgetId: string }, { ok: boolean }>(
   functions,
   'publishBudget',
 )
+const callEnsureClientVisitLinks = httpsCallable<void, { ok: boolean; updated: number }>(
+  functions,
+  'ensureClientVisitLinks',
+)
+
+export async function ensureClientVisitLinks(): Promise<{ updated: number }> {
+  const result = await callEnsureClientVisitLinks()
+  return { updated: result.data.updated }
+}
 const callDecideBudgetItem = httpsCallable<
   { budgetItemId: string; decision: 'approved' | 'rejected' | 'changes_requested'; note?: string },
   { ok: boolean; financeItemId?: string; integrationStatus: BudgetIntegrationStatus }

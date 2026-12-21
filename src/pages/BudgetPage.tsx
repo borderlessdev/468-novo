@@ -63,6 +63,7 @@ import {
   publishBudget,
   reviseBudgetItem,
   updateBudgetItem,
+  ensureClientVisitLinks,
 } from '@/services/budgets'
 import { listOrganizationMembers } from '@/services/organizations'
 import { getUsersByIds } from '@/services/users'
@@ -299,6 +300,9 @@ export function BudgetPage() {
     if (!user || !activeOrgId) return
     setLoading(true)
     try {
+      if (isClient) {
+        await ensureClientVisitLinks()
+      }
       const [budgetResult, visitResult, memberResult] = await Promise.allSettled([
         isClient
           ? listPublishedBudgetsForClient(activeOrgId, user.uid)

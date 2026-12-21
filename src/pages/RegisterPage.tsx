@@ -140,17 +140,9 @@ export function RegisterPage() {
     }
   }
 
-  const continueWithoutInvite = () => {
-    clearPendingInviteToken()
-    setInvite(null)
-    setInviteInvalid(false)
-    setInviteAcceptError(null)
-    navigate('/cadastro', { replace: true })
-  }
-
   const onSubmit = form.handleSubmit(async (values) => {
-    if (inviteToken && (inviteInvalid || !invite)) {
-      toast.error('Use um convite válido ou cadastre-se sem o parâmetro invite')
+    if (!inviteToken || inviteInvalid || !invite) {
+      toast.error('Cadastro só é possível com um convite válido')
       return
     }
     setLoading(true)
@@ -215,8 +207,8 @@ export function RegisterPage() {
               Já tenho conta — Entrar
             </Link>
           </Button>
-          <Button type="button" className="w-full" onClick={continueWithoutInvite}>
-            Continuar sem convite
+          <Button asChild className="w-full">
+            <Link to="/login">Voltar ao login</Link>
           </Button>
         </div>
       </AuthLayout>
@@ -270,23 +262,34 @@ export function RegisterPage() {
     )
   }
 
+  if (!invite) {
+    return (
+      <AuthLayout
+        title="Convite necessário"
+        subtitle="Use o link de convite enviado pela empresa para criar sua conta."
+      >
+        <Button asChild className="w-full">
+          <Link to="/login">Já tenho conta — Entrar</Link>
+        </Button>
+      </AuthLayout>
+    )
+  }
+
   return (
     <AuthLayout
       title="Criar conta"
       subtitle={
-        invite
-          ? invite.role === 'client' && invite.visitId
-            ? 'Convite de cliente para um evento. Crie a senha (ou use a existente) — você já entra vinculado a esse evento.'
-            : `Convite como ${
-                invite.role === 'org_admin'
-                  ? 'admin da empresa'
-                  : invite.role === 'team'
-                    ? 'equipe'
-                    : invite.role === 'user'
-                      ? 'usuário'
-                      : 'cliente'
-              }. Se este e-mail já tem senha, use-a abaixo — o sistema vincula a empresa automaticamente.`
-          : 'Cadastre-se para começar a organizar visitas.'
+        invite.role === 'client' && invite.visitId
+          ? 'Convite de cliente para um evento. Crie a senha (ou use a existente) — você já entra vinculado a esse evento.'
+          : `Convite como ${
+              invite.role === 'org_admin'
+                ? 'admin da empresa'
+                : invite.role === 'team'
+                  ? 'equipe'
+                  : invite.role === 'user'
+                    ? 'usuário'
+                    : 'cliente'
+            }. Se este e-mail já tem senha, use-a abaixo — o sistema vincula a empresa automaticamente.`
       }
     >
       <form onSubmit={onSubmit} className="space-y-4">

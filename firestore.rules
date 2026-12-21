@@ -53,7 +53,11 @@ service cloud.firestore {
 
     function canReadVisit(visitId) {
       let visit = visitData(visitId);
-      return canAccessOrg(visit.orgId);
+      return canAccessOrg(visit.orgId)
+        && (
+          !isClientUser()
+          || request.auth.uid in memberIds(visit.clientUserIds)
+        );
     }
 
     function canManageVisitEditors() {
@@ -203,7 +207,11 @@ service cloud.firestore {
         && (
           isPlatformAdmin()
           || resource.data.uid == request.auth.uid
-          || (resource.data.orgId is string && canAccessOrg(resource.data.orgId))
+          || (
+            resource.data.orgId is string
+            && canAccessOrg(resource.data.orgId)
+            && !isClientUser()
+          )
         );
       // Vínculos são criados exclusivamente pelo Admin SDK ao aceitar convite,
       // ou pelo admin de plataforma ao provisionar uma organização.
@@ -566,6 +574,20 @@ service cloud.firestore {
         && request.resource.data.title is string
         && request.resource.data.body is string
         && request.resource.data.read == false
+        && (
+          !('actorId' in request.resource.data)
+          || request.resource.data.actorId == null
+          || request.resource.data.actorId == request.auth.uid
+        )
+        && (
+          request.resource.data.recipientId == request.auth.uid
+          || isPlatformAdmin()
+          || (
+            exists(/databases/$(database)/documents/users/$(request.resource.data.recipientId))
+            && get(/databases/$(database)/documents/users/$(request.resource.data.recipientId)).data.orgId is string
+            && get(/databases/$(database)/documents/users/$(request.resource.data.recipientId)).data.orgId == userOrgId()
+          )
+        )
         && (
           !('visitId' in request.resource.data)
           || request.resource.data.visitId == null

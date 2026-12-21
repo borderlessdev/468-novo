@@ -94,7 +94,7 @@ export async function createOrganizationAdmin(input: {
   const password =
     input.password?.trim() && input.password.trim().length >= 8
       ? input.password.trim()
-      : generatePassword(8)
+      : generatePassword(12)
 
   const uid = await withSecondaryAuth(async (secondaryApp) => {
     const secondaryAuth = getAuth(secondaryApp)

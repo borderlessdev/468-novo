@@ -29,7 +29,7 @@ export const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputPro
     )
 
     const handleGenerate = () => {
-      const password = generatePassword(8)
+      const password = generatePassword(12)
       const el = inputRef.current
       if (el) {
         const setter = Object.getOwnPropertyDescriptor(
