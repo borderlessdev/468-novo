@@ -65,6 +65,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { AppSelect } from '@/components/shared/AppSelect'
+import { UserAvatar } from '@/components/shared/UserAvatar'
 import {
   Select,
   SelectContent,
@@ -128,6 +129,7 @@ function SortableTaskCard({
   onToggleComplete,
   onArchive,
   canWrite,
+  assigneePhotoURL,
 }: {
   task: Task
   todayIso: string
@@ -137,6 +139,7 @@ function SortableTaskCard({
   onToggleComplete: (task: Task) => void
   onArchive: (task: Task) => void
   canWrite: boolean
+  assigneePhotoURL?: string
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: task.id, data: { type: 'task', status: task.status } })
@@ -252,8 +255,8 @@ function SortableTaskCard({
       {task.assigneeName || task.dueDate || checklistTotal > 0 ? (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
           {task.assigneeName ? (
-            <span className="inline-flex items-center gap-1 rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-medium text-primary">
-              <User className="h-3 w-3 shrink-0" />
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-primary/20 bg-primary/10 py-0.5 pl-0.5 pr-2 font-medium text-primary">
+              <UserAvatar name={task.assigneeName} photoURL={assigneePhotoURL} size="xs" />
               <span className="max-w-[120px] truncate">{task.assigneeName}</span>
             </span>
           ) : null}
@@ -305,6 +308,7 @@ function KanbanColumn({
   onToggleComplete,
   onArchive,
   canWrite,
+  photosByUid,
 }: {
   id: TaskStatus
   label: string
@@ -318,6 +322,7 @@ function KanbanColumn({
   onToggleComplete: (task: Task) => void
   onArchive: (task: Task) => void
   canWrite: boolean
+  photosByUid: Record<string, string>
 }) {
   const { setNodeRef, isOver } = useDroppable({ id })
   const hasWip = wipLimit != null && wipLimit > 0
@@ -370,6 +375,7 @@ function KanbanColumn({
                   onToggleComplete={onToggleComplete}
                   onArchive={onArchive}
                   canWrite={canWrite}
+                  assigneePhotoURL={task.assigneeId ? photosByUid[task.assigneeId] : undefined}
                 />
               ))
             )}
@@ -432,6 +438,15 @@ export function PlanningPage() {
   const [showArchived, setShowArchived] = useState(false)
   const [wipLimit, setWipLimit] = useState<number | null>(() => readWipLimit())
   const [teamMembers, setTeamMembers] = useState<UserProfile[]>([])
+  const photosByUid = useMemo(
+    () =>
+      Object.fromEntries(
+        teamMembers
+          .filter((member) => member.photoURL)
+          .map((member) => [member.uid, String(member.photoURL)]),
+      ),
+    [teamMembers],
+  )
   const todayIso = useMemo(() => todayIsoDate(), [])
 
   const changeWipLimit = (value: string) => {
@@ -1274,8 +1289,12 @@ export function PlanningPage() {
                       </p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                         {task.assigneeName ? (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-medium text-primary">
-                            <User className="h-3 w-3" />
+                          <span className="inline-flex items-center gap-1.5 rounded-md border border-primary/20 bg-primary/10 py-0.5 pl-0.5 pr-2 font-medium text-primary">
+                            <UserAvatar
+                              name={task.assigneeName}
+                              photoURL={task.assigneeId ? photosByUid[task.assigneeId] : undefined}
+                              size="xs"
+                            />
                             {task.assigneeName}
                           </span>
                         ) : null}
@@ -1337,6 +1356,7 @@ export function PlanningPage() {
                     onToggleComplete={(task) => void toggleTaskCompleted(task)}
                     onArchive={(task) => void archiveTask(task, true)}
                     canWrite={canWrite}
+                    photosByUid={photosByUid}
                   />
                 </div>
               ))}
@@ -1469,7 +1489,10 @@ export function PlanningPage() {
                       <SelectItem value="_none">Sem responsável</SelectItem>
                       {teamMembers.map((member) => (
                         <SelectItem key={member.uid} value={member.uid}>
-                          {member.name}
+                          <span className="flex min-w-0 items-center gap-2">
+                            <UserAvatar name={member.name} photoURL={member.photoURL} size="xs" />
+                            <span className="truncate">{member.name}</span>
+                          </span>
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -1580,7 +1603,17 @@ export function PlanningPage() {
                         : 'border-border/60 bg-muted/60 text-muted-foreground',
                     )}
                   >
-                    <User className="h-3.5 w-3.5" />
+                    {viewingTask.assigneeName ? (
+                      <UserAvatar
+                        name={viewingTask.assigneeName}
+                        photoURL={
+                          viewingTask.assigneeId ? photosByUid[viewingTask.assigneeId] : undefined
+                        }
+                        size="xs"
+                      />
+                    ) : (
+                      <User className="h-3.5 w-3.5" />
+                    )}
                     {viewingTask.assigneeName || 'Sem responsável'}
                   </span>
                   {viewingTask.dueDate ? (

@@ -29,6 +29,8 @@ import {
   X,
 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { UserAvatar } from '@/components/shared/UserAvatar'
+import { useUserPhotos } from '@/hooks/useUserPhotos'
 import { ConfirmDeleteDialog, useConfirmDelete } from '@/components/shared/ConfirmDeleteDialog'
 import { VisitStatusBadge } from '@/components/shared/StatusBadge'
 import { Badge } from '@/components/ui/badge'
@@ -255,6 +257,10 @@ export function VisitDetailPage() {
   const [draftingGuestInvite, setDraftingGuestInvite] = useState(false)
   const [guestInviteLoadingDots, setGuestInviteLoadingDots] = useState(3)
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([])
+  const peoplePhotos = useUserPhotos([
+    ...tasks.map((task) => task.assigneeId),
+    ...activityLogs.map((log) => log.actorId),
+  ])
   const [guestLinks, setGuestLinks] = useState<VisitGuestLink[]>([])
   const [feedbacks, setFeedbacks] = useState<VisitFeedback[]>([])
   const [portalBusyId, setPortalBusyId] = useState<string | null>(null)
@@ -1684,9 +1690,23 @@ export function VisitDetailPage() {
                       >
                         {task.title}
                       </p>
-                      <p className="text-xs text-muted-foreground">
-                        {task.dueDate ? `Prazo: ${formatDate(task.dueDate)}` : 'Sem prazo'}
-                        {task.assigneeName ? ` · ${task.assigneeName}` : ''}
+                      <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <span>
+                          {task.dueDate ? `Prazo: ${formatDate(task.dueDate)}` : 'Sem prazo'}
+                        </span>
+                        {task.assigneeName ? (
+                          <>
+                            <span>·</span>
+                            <span className="inline-flex items-center gap-1">
+                              <UserAvatar
+                                name={task.assigneeName}
+                                photoURL={task.assigneeId ? peoplePhotos[task.assigneeId] : undefined}
+                                size="xs"
+                              />
+                              {task.assigneeName}
+                            </span>
+                          </>
+                        ) : null}
                       </p>
                     </div>
                   </label>
@@ -2738,9 +2758,16 @@ export function VisitDetailPage() {
               {activityLogs.map((log) => (
                 <li key={log.id} className="rounded-lg border px-3 py-2">
                   <p className="font-medium">{log.summary || log.action}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {log.actorName || 'Usuário'}
-                    {log.entityType ? ` · ${log.entityType}` : ''}
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <UserAvatar
+                      name={log.actorName || 'Usuário'}
+                      photoURL={peoplePhotos[log.actorId]}
+                      size="xs"
+                    />
+                    <span>
+                      {log.actorName || 'Usuário'}
+                      {log.entityType ? ` · ${log.entityType}` : ''}
+                    </span>
                   </p>
                 </li>
               ))}

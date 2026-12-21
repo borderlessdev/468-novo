@@ -141,12 +141,12 @@ export function PvHistoryImportCard({ orgId, userId, onImported }: Props) {
                 {warning}
               </p>
             ))}
-            <div className="flex gap-2">
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={reset} disabled={saving}>
+                Cancelar
+              </Button>
               <Button type="button" onClick={() => void confirmImport()} disabled={saving || rows.length === 0}>
                 {saving ? 'Importando…' : `Importar ${rows.length} PV(s)`}
-              </Button>
-              <Button type="button" variant="ghost" onClick={reset} disabled={saving}>
-                Cancelar
               </Button>
             </div>
           </div>

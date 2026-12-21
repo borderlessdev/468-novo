@@ -9,10 +9,10 @@ import {
   Mail,
   Plus,
   Search,
-  User,
   UserPlus,
 } from 'lucide-react'
 import { EmptyState, PageHeader } from '@/components/shared/PageHeader'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -37,7 +37,20 @@ import { cn } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
 import { createInvite, listPendingOrgAdminInvites } from '@/services/invites'
 import { listOrganizationAdmins, listOrganizations } from '@/services/organizations'
+import { getUsersByIds } from '@/services/users'
 import type { Invite, Organization, OrganizationMember } from '@/types'
+
+function initials(name: string): string {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0] ?? '')
+      .join('')
+      .toUpperCase() || '?'
+  )
+}
 
 type CreatedAdminInvite = {
   email: string
@@ -82,6 +95,7 @@ export function MasterUsersPage() {
   const { user } = useAuth()
   const [orgs, setOrgs] = useState<Organization[]>([])
   const [admins, setAdmins] = useState<OrganizationMember[]>([])
+  const [adminPhotos, setAdminPhotos] = useState<Record<string, string>>({})
   const [pending, setPending] = useState<Invite[]>([])
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
@@ -105,6 +119,14 @@ export function MasterUsersPage() {
       setOrgs(orgList)
       setAdmins(adminList)
       setPending(pendingList)
+      const profiles = await getUsersByIds(adminList.map((admin) => admin.uid)).catch(() => [])
+      setAdminPhotos(
+        Object.fromEntries(
+          profiles
+            .filter((profile) => profile.photoURL)
+            .map((profile) => [profile.uid, String(profile.photoURL)]),
+        ),
+      )
     } catch (error) {
       console.error(error)
       toast.error('Não foi possível carregar os administradores')
@@ -360,16 +382,27 @@ export function MasterUsersPage() {
                           {orgAdmins.map((admin) => (
                             <div
                               key={admin.id}
-                              className="min-w-0 rounded-lg border bg-muted/20 px-3 py-2.5"
+                              className="flex min-w-0 items-center gap-3 rounded-lg border bg-muted/20 px-3 py-2.5"
                             >
-                              <p className="flex min-w-0 items-center gap-1.5 truncate text-sm font-medium">
-                                <User className="size-3.5 shrink-0 text-muted-foreground" />
-                                <span className="truncate">{admin.name}</span>
-                              </p>
-                              <p className="mt-1 flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">
-                                <Mail className="size-3.5 shrink-0" />
-                                <span className="truncate">{admin.email}</span>
-                              </p>
+                              <Avatar className="h-9 w-9 shrink-0 ring-1 ring-border/60">
+                                {adminPhotos[admin.uid] ? (
+                                  <AvatarImage
+                                    src={adminPhotos[admin.uid]}
+                                    alt={`Foto de ${admin.name}`}
+                                    className="object-cover"
+                                  />
+                                ) : null}
+                                <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">
+                                  {initials(admin.name || admin.email)}
+                                </AvatarFallback>
+                              </Avatar>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-medium">{admin.name}</p>
+                                <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                                  <Mail className="size-3.5 shrink-0" />
+                                  <span className="truncate">{admin.email}</span>
+                                </p>
+                              </div>
                             </div>
                           ))}
                           {orgPending.map((invite) => (

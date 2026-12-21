@@ -16,7 +16,6 @@ import {
   Save,
   Send,
   Trash2,
-  X,
 } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -1109,6 +1108,14 @@ export function BudgetPage() {
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={() => setConfirmCancelDraftOpen(true)}
+              >
+                Cancelar
+              </Button>
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
@@ -1133,15 +1140,6 @@ export function BudgetPage() {
                   {saving ? 'Enviando...' : 'Enviar ao cliente'}
                 </Button>
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={saving}
-                onClick={() => setConfirmCancelDraftOpen(true)}
-              >
-                <X className="size-4" />
-                Cancelar
-              </Button>
             </div>
           </div>
         </DialogContent>
@@ -1602,53 +1600,56 @@ export function BudgetPage() {
                       )}
                 </p>
                 <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-                  <Button type="submit" disabled={saving}>
-                    {revisingAfterRequest ? (
-                      <Send className="size-4" />
-                    ) : (
-                    <Plus className="size-4" />
-                    )}
-                        {revisingAfterRequest
-                          ? 'Enviar revisão ao cliente'
-                          : editingId
-                            ? 'Salvar item'
-                            : 'Adicionar item'}
-                  </Button>
-                      {editingId ? (
-                        <Button
-                          type="button"
-                          variant={revisingAfterRequest ? 'outline' : 'ghost'}
-                          className={
-                            revisingAfterRequest
-                              ? 'ml-auto border-destructive/30 bg-destructive/15 text-destructive hover:bg-destructive/25 hover:text-destructive'
-                              : undefined
-                          }
-                          disabled={saving}
-                          onClick={resetItemForm}
-                        >
-                          {revisingAfterRequest ? 'Cancelar revisão' : 'Cancelar edição'}
+                  {editingId ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className={
+                        revisingAfterRequest
+                          ? 'border-destructive/30 bg-destructive/15 text-destructive hover:bg-destructive/25 hover:text-destructive'
+                          : undefined
+                      }
+                      disabled={saving}
+                      onClick={resetItemForm}
+                    >
+                      {revisingAfterRequest ? 'Cancelar revisão' : 'Cancelar edição'}
                     </Button>
                   ) : null}
                   {!locked ? (
-                    <>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            disabled={saving || items.length === 0}
-                            onClick={() => void handlePublish()}
-                          >
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="text-destructive hover:text-destructive"
+                      disabled={saving}
+                      onClick={() => void handleDeleteBudget()}
+                    >
+                      Excluir rascunho
+                    </Button>
+                  ) : null}
+                  <div className="ml-auto flex flex-wrap items-center gap-2">
+                    {!locked ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={saving || items.length === 0}
+                        onClick={() => void handlePublish()}
+                      >
                         Disponibilizar ao cliente
                       </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            disabled={saving}
-                            onClick={() => void handleDeleteBudget()}
-                          >
-                        Excluir rascunho
-                      </Button>
-                    </>
-                  ) : null}
+                    ) : null}
+                    <Button type="submit" disabled={saving}>
+                      {revisingAfterRequest ? (
+                        <Send className="size-4" />
+                      ) : (
+                        <Plus className="size-4" />
+                      )}
+                      {revisingAfterRequest
+                        ? 'Enviar revisão ao cliente'
+                        : editingId
+                          ? 'Salvar item'
+                          : 'Adicionar item'}
+                    </Button>
+                  </div>
                 </div>
               </form>
             ) : null}

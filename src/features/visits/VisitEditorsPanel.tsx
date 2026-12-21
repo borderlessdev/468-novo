@@ -7,6 +7,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { UserAvatar } from '@/components/shared/UserAvatar'
+import { useUserPhotos } from '@/hooks/useUserPhotos'
 import {
   DEFAULT_VISIT_MODULE_EDITOR_FLAGS,
   VISIT_EDITABLE_MODULES,
@@ -74,6 +76,8 @@ export function VisitEditorsPanel({ visit, canManage, onUpdated }: VisitEditorsP
       cancelled = true
     }
   }, [visit.orgId])
+
+  const photos = useUserPhotos(members.map((member) => member.uid))
 
   const internalMembers = useMemo(
     () =>
@@ -183,9 +187,12 @@ export function VisitEditorsPanel({ visit, canManage, onUpdated }: VisitEditorsP
               return (
                 <div key={member.id} className="rounded-lg border p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-medium">{member.name}</p>
-                      <p className="text-xs text-muted-foreground">{member.email}</p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <UserAvatar name={member.name} photoURL={photos[member.uid]} size="md" />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{member.name}</p>
+                        <p className="truncate text-xs text-muted-foreground">{member.email}</p>
+                      </div>
                     </div>
                     {isOwner ? (
                       <Badge variant="secondary">Criador · acesso total</Badge>
@@ -246,7 +253,8 @@ export function VisitEditorsPanel({ visit, canManage, onUpdated }: VisitEditorsP
                     disabled={!canManage}
                     onCheckedChange={(checked) => toggleClient(member.uid, checked === true)}
                   />
-                  <span>
+                  <UserAvatar name={member.name} photoURL={photos[member.uid]} size="sm" />
+                  <span className="min-w-0">
                     {member.name}{' '}
                     <span className="text-muted-foreground">({member.email})</span>
                   </span>

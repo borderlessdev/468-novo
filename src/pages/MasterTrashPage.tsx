@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { MoreVertical, RotateCcw, Trash2 } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/shared/PageHeader'
+import { UserAvatar } from '@/components/shared/UserAvatar'
 import { ConfirmDeleteDialog, useConfirmDelete } from '@/components/shared/ConfirmDeleteDialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -279,14 +280,17 @@ export function MasterTrashPage() {
                       key={user.uid}
                       className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <div className="min-w-0">
-                        <p className="font-medium">{user.name}</p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {roleLabel(user.role)} · {user.email}
-                          {' · '}
-                          Excluído em {formatTrashDate(user.deletedAt)}
-                          {daysLeft != null ? ` · ${daysLeft} dia(s) restante(s)` : ''}
-                        </p>
+                      <div className="flex min-w-0 items-center gap-3">
+                        <UserAvatar name={user.name || user.email} photoURL={user.photoURL} size="lg" />
+                        <div className="min-w-0">
+                          <p className="font-medium">{user.name}</p>
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            {roleLabel(user.role)} · {user.email}
+                            {' · '}
+                            Excluído em {formatTrashDate(user.deletedAt)}
+                            {daysLeft != null ? ` · ${daysLeft} dia(s) restante(s)` : ''}
+                          </p>
+                        </div>
                       </div>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
