@@ -123,6 +123,7 @@ function visitorPayloadFromDraft(draft: Draft): Record<string, unknown> {
     name: draftString(draft, 'name'),
     document: draftString(draft, 'document'),
     cpf: draftString(draft, 'cpf') || null,
+    passport: draftString(draft, 'passport') || null,
     company: draftString(draft, 'company') || null,
     role: draftString(draft, 'role') || null,
     costCenter: draftString(draft, 'costCenter') || null,

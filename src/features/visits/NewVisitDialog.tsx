@@ -45,20 +45,19 @@ import {
   reserveNewPvNumber,
 } from '@/services/visits'
 import { createVisitFromTemplate } from '@/services/visitClone'
-import { applyPlaybookToVisit } from '@/services/playbookApply'
-import { listPlaybooks } from '@/services/playbooks'
 import { createVisitor, listVisitors } from '@/services/visitors'
 import { linkVisitorToVisit } from '@/services/visitVisitors'
 import { createTasksBatch } from '@/services/tasks'
 import { notifyVisitStakeholders } from '@/services/notifications'
-import type { Playbook, Visit, Visitor } from '@/types'
+import type { Visit, Visitor } from '@/types'
 import { Search, UserPlus, X } from 'lucide-react'
 import { VisitEventFields } from '@/features/visits/VisitEventFields'
 import {
   PvDuplicateSubmitDialog,
   PvNumberField,
 } from '@/features/visits/PvNumberField'
-import { kindsForExperienceTab, playbookVisitTypeLabel } from '@/lib/visitEvent'
+import { kindsForExperienceTab } from '@/lib/visitEvent'
+import { useOrgModules } from '@/lib/orgModules'
 import { datesBetween, pruneCommunityDailyCapacity } from '@/lib/date'
 import { normalizePvNumber, pvNumberExists } from '@/lib/pvNumber'
 
@@ -69,7 +68,9 @@ interface NewVisitDialogProps {
 }
 
 export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
-  const { open, setOpen, defaultEventKind } = useVisitDialog()
+  const { open, setOpen, defaultEventKind: requestedEventKind } = useVisitDialog()
+  const orgModules = useOrgModules()
+  const defaultEventKind = orgModules.visits ? requestedEventKind : 'evento'
   const { user, isAdmin, profile } = useAuth()
   const { activeOrgId, activeOrg } = useOrg()
   const isValeOrg = usesValeDashboard(activeOrg)
@@ -79,7 +80,6 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
   const [search, setSearch] = useState('')
   const [searchResults, setSearchResults] = useState<Visitor[]>([])
   const [templates, setTemplates] = useState<Visit[]>([])
-  const [playbooks, setPlaybooks] = useState<Playbook[]>([])
   const [existingPvNumbers, setExistingPvNumbers] = useState<string[]>([])
   const [suggestedPvNumber, setSuggestedPvNumber] = useState('1')
   const [allowDuplicatePv, setAllowDuplicatePv] = useState(false)
@@ -128,7 +128,6 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
     if (!open || !user || !activeOrgId) return
     void listVisitors(activeOrgId).then(setVisitors)
     void listVisitTemplates(activeOrgId, user.uid, isAdmin).then(setTemplates)
-    void listPlaybooks(activeOrgId).then(setPlaybooks)
     void (async () => {
       // Enumeração de PV (sugestão, lista e reserva) é exclusiva da Vale.
       const [existing, suggested] = isValeOrg
@@ -327,23 +326,11 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
           progress: 0,
           teamMemberIds: [],
         })
-        if (values.startWithChecklist && !values.playbookId) {
+        if (values.startWithChecklist) {
           await createTasksBatch(user.uid, visitId, DEFAULT_CHECKLIST)
         }
       }
       created = true
-
-      if (values.playbookId) {
-        await applyPlaybookToVisit({
-          playbookId: values.playbookId,
-          visitId,
-          ownerId: user.uid,
-          startDate: values.startDate,
-          isAdmin,
-          actorId: user.uid,
-          actorName: profile?.name,
-        })
-      }
 
       await Promise.all(
         selectedVisitors.map((visitor) =>
@@ -430,7 +417,6 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
       values.objective,
       values.language,
       values.templateId,
-      values.playbookId,
     ].some((value) => (value ?? '').trim().length > 0)
 
     if (filledText) return true
@@ -528,9 +514,7 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
                   onValueChange={(value) => {
                     const next = value === '_none' ? '' : value
                     form.setValue('templateId', next)
-                    if (next) form.setValue('playbookId', '')
                   }}
-                  disabled={Boolean(form.watch('playbookId'))}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Sem template" />
@@ -545,42 +529,7 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  Copia visita modelo (isTemplate). Não use junto com playbook.
-                </p>
-              </div>
-            ) : null}
-            {playbooks.length > 0 ? (
-              <div className="space-y-2">
-                <Label>Modelo operacional (playbook)</Label>
-                <Select
-                  value={form.watch('playbookId') || '_none'}
-                  onValueChange={(value) => {
-                    const next = value === '_none' ? '' : value
-                    form.setValue('playbookId', next)
-                    if (next) {
-                      form.setValue('templateId', '')
-                      form.setValue('startWithChecklist', false)
-                    }
-                  }}
-                  disabled={Boolean(form.watch('templateId'))}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Sem playbook" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="_none">Sem playbook</SelectItem>
-                    {playbooks.map((playbook) => (
-                      <SelectItem key={playbook.id} value={playbook.id}>
-                        {playbook.name}
-                        {playbook.visitType
-                          ? ` · ${playbookVisitTypeLabel(playbook.visitType)}`
-                          : ''}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  Forma principal de checklist: gera tarefas, atividades e documentos com prazos relativos.
+                  Copia visita modelo (isTemplate).
                 </p>
               </div>
             ) : null}
@@ -852,7 +801,7 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
               <Label htmlFor="language">Idioma</Label>
               <Input id="language" placeholder="Português, Inglês..." {...form.register('language')} />
             </div>
-            {!form.watch('templateId') && !form.watch('playbookId') ? (
+            {!form.watch('templateId') ? (
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox
                   checked={form.watch('startWithChecklist')}
@@ -954,7 +903,7 @@ export function NewVisitDialog({ onCreated }: NewVisitDialogProps) {
                     ) : null}
                   </div>
                   <div className="space-y-2">
-                    <Label>Documento (CPF/passaporte) *</Label>
+                    <Label>RG, CPF ou passaporte *</Label>
                     <Input {...quickForm.register('document')} />
                     {quickForm.formState.errors.document ? (
                       <p className="text-xs text-destructive">

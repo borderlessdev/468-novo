@@ -101,9 +101,16 @@ export const portalIntroCopy: Record<
 
 export const visitorFormLabels = {
   fullName: { pt: 'Nome completo', en: 'Full name' },
-  document: { pt: 'RG ou Passaporte', en: 'ID or Passport' },
-  documentComunidade: { pt: 'RG', en: 'ID document' },
+  document: { pt: 'RG ou CPF', en: 'Brazilian ID (RG or CPF)' },
+  documentComunidade: { pt: 'RG ou CPF', en: 'Brazilian ID (RG or CPF)' },
   cpf: { pt: 'CPF', en: 'CPF / Tax ID' },
+  passport: { pt: 'Passaporte', en: 'Passport' },
+  documentHint: {
+    pt: 'Informe RG/CPF ou passaporte (ao menos um).',
+    en: 'Provide a Brazilian ID or a passport (at least one).',
+  },
+  documentDetectedCpf: { pt: 'CPF reconhecido', en: 'CPF detected' },
+  documentDetectedRg: { pt: 'Será salvo como RG', en: 'Saved as RG' },
   company: { pt: 'Empresa', en: 'Company' },
   role: { pt: 'Cargo', en: 'Role / Title' },
   country: { pt: 'País', en: 'Country' },

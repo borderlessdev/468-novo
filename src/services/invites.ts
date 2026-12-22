@@ -15,10 +15,11 @@ import { inviteRoleToOrgRole } from '@/lib/org'
 import { normalizePhoneE164 } from '@/lib/utils'
 import {
   canAddOrganizationMember,
+  listOrganizationMembers,
   mapInviteRoleToOrgRole,
 } from '@/services/organizations'
 import { httpsCallable } from 'firebase/functions'
-import { isCargoRegion, isEmployeeCargo } from '@/lib/cargo'
+import { isAnalystCargo, isCargoRegion, isEmployeeCargo } from '@/lib/cargo'
 import type {
   CargoRegion,
   EmployeeCargo,
@@ -28,8 +29,28 @@ import type {
   InviteRole,
   InviteStatus,
   InviteWhatsAppSendStatus,
+  OrganizationMember,
   OrgRole,
 } from '@/types'
+
+/**
+ * Convites de funcionário pendentes cujo e-mail já tem vínculo na empresa são resíduos
+ * (aceite por outro caminho); não devem aparecer como "aguardando acesso".
+ */
+export function excludeInvitesOfMembers(
+  invites: Invite[],
+  members: Pick<OrganizationMember, 'email' | 'orgRole'>[],
+): Invite[] {
+  const memberEmails = new Set(
+    members
+      .filter((member) => member.orgRole !== 'client')
+      .map((member) => member.email?.trim().toLowerCase())
+      .filter(Boolean),
+  )
+  return invites.filter(
+    (invite) => invite.role === 'client' || !memberEmails.has(invite.email.trim().toLowerCase()),
+  )
+}
 
 function callableErrorMessage(error: unknown, fallback: string): string {
   if (!error || typeof error !== 'object') return fallback
@@ -93,7 +114,7 @@ function mapInvite(id: string, data: Record<string, unknown>): Invite {
     orgId: String(data.orgId ?? ''),
     cargo,
     cargoRegion:
-      cargo === 'analista' && isCargoRegion(data.cargoRegion) ? data.cargoRegion : undefined,
+      isAnalystCargo(cargo) && isCargoRegion(data.cargoRegion) ? data.cargoRegion : undefined,
     department: data.department ? String(data.department) : undefined,
     visitId: data.visitId ? String(data.visitId) : undefined,
     phone: data.phone ? String(data.phone) : undefined,
@@ -181,6 +202,13 @@ export async function createInvite(input: {
     }),
   )
 
+  if (input.role !== 'client') {
+    const members = await listOrganizationMembers(input.orgId).catch(() => [])
+    if (members.some((member) => member.email?.trim().toLowerCase() === email)) {
+      throw new Error('Este e-mail já tem acesso a esta empresa')
+    }
+  }
+
   // Clientes não consomem assentos (maxUsers). Só a equipe conta no limite.
   if (input.role !== 'client') {
     const canAdd = await canAddOrganizationMember(input.orgId)
@@ -196,7 +224,7 @@ export async function createInvite(input: {
 
   const cargo = isEmployeeCargo(input.cargo) ? input.cargo : undefined
   const cargoRegion =
-    cargo === 'analista' && isCargoRegion(input.cargoRegion) ? input.cargoRegion : undefined
+    isAnalystCargo(cargo) && isCargoRegion(input.cargoRegion) ? input.cargoRegion : undefined
 
   const ref = await addDoc(col, {
     email,

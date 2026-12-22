@@ -50,6 +50,7 @@ import { planScheduleCascade } from '@/lib/activitySchedule'
 import { activitySchema, type ActivityInput } from '@/lib/validations'
 import { visitEventLabel } from '@/lib/visitEvent'
 import { activitiesOverlap, cn, formatDate } from '@/lib/utils'
+import { useEnforcedExperienceKind } from '@/lib/orgModules'
 import { parseProgrammingWorkbook, workbookToCsvForAi, type ImportedActivity } from '@/lib/programmingImport'
 import { mapProgrammingImportWithAi } from '@/services/ai'
 import { uploadProgrammingSource } from '@/services/documents'
@@ -120,6 +121,7 @@ export function AgendaPage() {
     const saved = localStorage.getItem('agenda-experience-kind')
     return saved === 'eventos' ? 'eventos' : 'visitas'
   })
+  const orgModules = useEnforcedExperienceKind(experienceKind, setExperienceKind)
   const lastByKindRef = useRef<Record<ExperienceKindFilter, string>>({
     visitas: readLastSelected('visitas'),
     eventos: readLastSelected('eventos'),
@@ -920,6 +922,7 @@ export function AgendaPage() {
                 className="flex h-10 shrink-0 items-center gap-1 rounded-lg border border-border/70 bg-muted/25 p-1"
                 role="tablist"
                 aria-label="Tipo de experiência"
+                hidden={!orgModules.both}
               >
                 <Button
                   type="button"

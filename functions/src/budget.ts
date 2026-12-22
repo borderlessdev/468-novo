@@ -4,7 +4,7 @@
  * A criação do lançamento acontece depois da decisão, com id fixo, para falha não apagar
  * a decisão nem duplicar o documento.
  */
-import { randomBytes } from 'crypto'
+import { createHash, randomBytes } from 'crypto'
 import { logger } from 'firebase-functions'
 import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
@@ -584,6 +584,14 @@ export const decideBudgetItem = onCall({ cors: true, invoker: 'public' }, async 
 
   if (decision === 'rejected' || decision === 'changes_requested') {
     await notifyIfFirstDecision()
+    if (decision === 'rejected' && wasPending) {
+      await notifyBudgetFullyApprovedIfComplete(String(current.budgetId ?? '')).catch((error) => {
+        logger.error('Falha em notifyBudgetFullyApprovedIfComplete', {
+          budgetId: current.budgetId,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      })
+    }
     return { ok: true, integrationStatus: 'none' as const }
   }
 
@@ -919,6 +927,13 @@ export const confirmBudgetItemEmail = onCall({ cors: true, invoker: 'public' }, 
         error: error instanceof Error ? error.message : String(error),
       })
     })
+
+    await notifyBudgetFullyApprovedIfComplete(budgetId).catch((error) => {
+      logger.error('Falha em notifyBudgetFullyApprovedIfComplete', {
+        budgetId,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    })
   }
 
   return {
@@ -928,6 +943,145 @@ export const confirmBudgetItemEmail = onCall({ cors: true, invoker: 'public' }, 
     visitId: String(itemData.visitId ?? ''),
   }
 })
+
+function isItemSettled(item: FirebaseFirestore.DocumentData): boolean {
+  if (item.decision === 'rejected') return true
+  return item.decision === 'approved' && item.emailConfirmationStatus === 'confirmed'
+}
+
+/**
+ * Orçamento total aprovado: todas as linhas decididas, com as aprovadas confirmadas
+ * por site + e-mail. Avisa o responsável pela visita e quem criou o orçamento.
+ */
+async function notifyBudgetFullyApprovedIfComplete(budgetId: string): Promise<void> {
+  if (!budgetId) return
+  const budgetRef = db.collection('budgets').doc(budgetId)
+  const [budgetSnap, itemsSnap] = await Promise.all([
+    budgetRef.get(),
+    db.collection('budgetItems').where('budgetId', '==', budgetId).get(),
+  ])
+  if (!budgetSnap.exists) return
+  const items = itemsSnap.docs
+    .map((d) => ({ id: d.id, ...d.data() }) as FirebaseFirestore.DocumentData & { id: string })
+    .filter((item) => item.isDeleted !== true)
+  if (items.length === 0 || !items.every(isItemSettled)) return
+  const approved = items.filter((item) => item.decision === 'approved')
+  if (approved.length === 0) return
+
+  const fingerprint = approved
+    .map((item) => `${item.id}:${String(item.emailConfirmedAt ?? '')}`)
+    .sort()
+    .join('|')
+  const fullyApprovedAt = new Date().toISOString()
+  const alreadyNotified = budgetSnap.get('fullyApprovedFingerprint') === fingerprint
+  if (alreadyNotified) return
+  await budgetRef.update({
+    fullyApprovedAt,
+    fullyApprovedFingerprint: fingerprint,
+    updatedAt: FieldValue.serverTimestamp(),
+  })
+
+  const visitId = String(budgetSnap.get('visitId') ?? '')
+  const clientUid = String(budgetSnap.get('clientUserId') ?? '')
+  const [visitSnap, clientSnap] = await Promise.all([
+    visitId ? db.collection('visits').doc(visitId).get() : Promise.resolve(null),
+    clientUid ? db.collection('users').doc(clientUid).get() : Promise.resolve(null),
+  ])
+  const visitTitle = String(visitSnap?.get('title') ?? '').trim() || 'Visita'
+  const clientName = String(clientSnap?.get('name') ?? '').trim() || 'Cliente'
+  const total = approved.reduce((sum, item) => sum + Number(item.lineAmount ?? 0), 0)
+
+  const recipientUids = [
+    ...new Set(
+      [String(visitSnap?.get('ownerId') ?? ''), String(budgetSnap.get('createdBy') ?? '')].filter(
+        (uid) => uid && uid !== clientUid,
+      ),
+    ),
+  ]
+  if (recipientUids.length === 0) return
+
+  const origin = (process.env.APP_ORIGIN?.trim() || 'https://app.promoverexperience.com.br').replace(/\/+$/, '')
+  const orcamentoUrl = `${origin}/orcamento?visita=${encodeURIComponent(visitId)}`
+  const dedupeBase = `budget-fully-approved:${budgetId}:${createHash('sha256').update(fingerprint).digest('hex').slice(0, 16)}`
+  const formatWhen = (iso: unknown) => {
+    const date = new Date(String(iso ?? ''))
+    return Number.isNaN(date.getTime())
+      ? '—'
+      : date.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+  }
+
+  const lines = approved.map(
+    (item) =>
+      `- ${String(item.description ?? '')}: ${Number(item.quantity ?? 0)} × ${formatMoney(Number(item.unitAmount ?? 0))} = ${formatMoney(Number(item.lineAmount ?? 0))} (site: ${formatWhen(item.decidedAt)}; e-mail: ${formatWhen(item.emailConfirmedAt)})`,
+  )
+  const rowsHtml = approved
+    .map(
+      (item) => `<tr>
+        <td style="padding:6px;border-bottom:1px solid #eee">${escapeEmailHtml(String(item.description ?? ''))}</td>
+        <td style="padding:6px;border-bottom:1px solid #eee;text-align:right">${Number(item.quantity ?? 0)}</td>
+        <td style="padding:6px;border-bottom:1px solid #eee;text-align:right">${escapeEmailHtml(formatMoney(Number(item.lineAmount ?? 0)))}</td>
+        <td style="padding:6px;border-bottom:1px solid #eee;font-size:12px;color:#555">Site: ${escapeEmailHtml(formatWhen(item.decidedAt))}<br/>E-mail: ${escapeEmailHtml(formatWhen(item.emailConfirmedAt))}</td>
+      </tr>`,
+    )
+    .join('')
+
+  for (const uid of recipientUids) {
+    const userSnap = await db.collection('users').doc(uid).get()
+    const profile = userSnap.data()
+    const name = String(profile?.name ?? '').trim() || 'Equipe'
+    const email = String(profile?.email ?? '').trim()
+    const subject = `Orçamento aprovado — ${visitTitle}`
+
+    if (profileAllowsNotification(profile, 'bell', 'finance_approval')) {
+      await db
+        .collection('notifications')
+        .add({
+          recipientId: uid,
+          type: 'finance_approval',
+          title: 'Orçamento total aprovado',
+          body: `${clientName} aprovou e confirmou todos os itens de ${visitTitle} (${formatMoney(total)}).`,
+          visitId,
+          entityId: budgetId,
+          href: `/orcamento?visita=${visitId}`,
+          read: false,
+          dedupeKey: `${dedupeBase}:${uid}`,
+          createdAt: FieldValue.serverTimestamp(),
+        })
+        .catch((error) => logger.error('Falha ao notificar orçamento aprovado', { uid, budgetId, error: String(error) }))
+    }
+
+    if (!email || !profileAllowsNotification(profile, 'email', 'finance_approval')) continue
+    const text = `Olá ${name},\n\n${clientName} aprovou e confirmou (site + e-mail) todos os itens do orçamento de ${visitTitle}.\n\nItens aprovados:\n${lines.join('\n')}\n\nTotal aprovado: ${formatMoney(total)}\n\nO PDF com a comprovação está disponível na tela de Orçamento: ${orcamentoUrl}`
+    const html = `<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto">
+      <h2>${escapeEmailHtml(subject)}</h2>
+      <p>Olá ${escapeEmailHtml(name)},</p>
+      <p><strong>${escapeEmailHtml(clientName)}</strong> aprovou e confirmou (site + e-mail) <strong>todos os itens</strong> do orçamento.</p>
+      <table style="width:100%;border-collapse:collapse;font-size:14px">
+        <thead><tr>
+          <th style="text-align:left;padding:6px;border-bottom:2px solid #003d3a">Item</th>
+          <th style="text-align:right;padding:6px;border-bottom:2px solid #003d3a">Qtd</th>
+          <th style="text-align:right;padding:6px;border-bottom:2px solid #003d3a">Total</th>
+          <th style="text-align:left;padding:6px;border-bottom:2px solid #003d3a">Confirmações</th>
+        </tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      <p style="font-size:16px"><strong>Total aprovado: ${escapeEmailHtml(formatMoney(total))}</strong></p>
+      <p><a href="${escapeEmailHtml(orcamentoUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none">Abrir orçamento e baixar PDF</a></p>
+    </div>`
+    await sendResendEmail({
+      to: email,
+      subject,
+      text,
+      html,
+      kind: 'budget_decision',
+      createdBy: clientUid || uid,
+      visitId: visitId || undefined,
+      dedupeKey: `${dedupeBase}:${email}`,
+    }).catch((error) =>
+      logger.error('Falha ao enviar e-mail de orçamento aprovado', { to: email, budgetId, error: String(error) }),
+    )
+  }
+}
 
 async function notifyBudgetEmailConfirmed(input: {
   orgId: string

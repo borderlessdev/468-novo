@@ -52,6 +52,8 @@ export function NotificationTypeIcon({
     case 'finance_nf_due':
     case 'finance_nf_overdue':
     case 'finance_approval':
+    case 'finance_payable_ready':
+    case 'finance_paid':
       return <DollarSign className={className} />
     case 'team_updated':
     case 'guest_confirmed':
@@ -83,6 +85,8 @@ export function notificationIconBgClass(type: NotificationType): string {
     case 'finance_nf_due':
     case 'finance_nf_overdue':
     case 'finance_approval':
+    case 'finance_payable_ready':
+    case 'finance_paid':
       return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
     case 'team_updated':
     case 'guest_confirmed':

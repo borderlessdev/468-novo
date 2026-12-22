@@ -159,6 +159,9 @@ export const visitEditSchema = visitBaseSchema
 
 export const visitorGiftSchema = z.object({
   name: z.string().min(1, 'Nome do brinde obrigatório'),
+  visitId: z.string().optional(),
+  visitTitle: z.string().optional(),
+  givenAt: z.string().optional(),
   quantity: z.string().optional(),
   notes: z.string().optional(),
 })
@@ -173,8 +176,9 @@ export const visitorFlightSchema = z.object({
 
 export const visitorSchema = z.object({
   name: z.string().min(2, 'Nome obrigatório'),
-  document: z.string().min(3, 'Documento obrigatório'),
+  document: z.string().optional(),
   cpf: z.string().optional(),
+  passport: z.string().optional(),
   company: z.string().optional(),
   role: z.string().optional(),
   country: z.string().optional(),
@@ -206,6 +210,9 @@ export const visitorSchema = z.object({
   notes: z.string().optional(),
   gifts: z.array(visitorGiftSchema).optional(),
   lgpdConsent: z.boolean().optional(),
+}).refine((v) => Boolean(v.document?.trim() || v.passport?.trim()), {
+  path: ['document'],
+  message: 'Informe RG/CPF ou passaporte',
 })
 
 export const quickVisitorSchema = z.object({

@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  FileDown,
   Globe,
   Loader2,
   MailCheck,
@@ -49,6 +50,8 @@ import {
   formatDateTime,
   parseCurrencyInput,
 } from '@/lib/utils'
+import { useEnforcedExperienceKind } from '@/lib/orgModules'
+import { exportApprovedBudgetPdf } from '@/lib/budgetPdf'
 import {
   computeLineAmount,
   createBudget,
@@ -212,7 +215,7 @@ function parseDecimalInput(raw: string): number {
 }
 
 export function BudgetPage() {
-  const { user, role, isPlatformAdmin } = useAuth()
+  const { user, role, isPlatformAdmin, profile } = useAuth()
   const { activeOrgId, activeOrg, organizations } = useOrg()
   const [searchParams, setSearchParams] = useSearchParams()
   const isClient = !isPlatformAdmin && role === 'client'
@@ -261,6 +264,7 @@ export function BudgetPage() {
     setExperienceKind(kind)
     localStorage.setItem(BUDGET_KIND_KEY, kind)
   }
+  const orgModules = useEnforcedExperienceKind(experienceKind, setExperienceKind)
 
   const visitsById = useMemo(() => {
     const map = new Map<string, Visit>()
@@ -738,6 +742,7 @@ export function BudgetPage() {
         }
       />
 
+      {orgModules.both ? (
       <div
         className="inline-flex w-fit items-center gap-1 rounded-lg border bg-card p-1"
         role="tablist"
@@ -768,6 +773,7 @@ export function BudgetPage() {
           Eventos
         </Button>
       </div>
+      ) : null}
 
       {loading ? <p className="text-sm text-muted-foreground">Carregando…</p> : null}
 
@@ -1280,6 +1286,43 @@ export function BudgetPage() {
                     </p>
               </div>
             </div>
+
+                {items.some((item) => item.decision === 'approved') ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
+                    <p className="text-sm text-muted-foreground">
+                      {items.every(
+                        (item) =>
+                          item.decision === 'rejected' ||
+                          (item.decision === 'approved' &&
+                            item.emailConfirmationStatus === 'confirmed'),
+                      )
+                        ? 'Orçamento aprovado e confirmado. Baixe o PDF com a comprovação para a medição.'
+                        : 'PDF dos itens aprovados até agora, com as confirmações registradas.'}
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="gap-1.5"
+                      onClick={() =>
+                        exportApprovedBudgetPdf({
+                          orgName: (
+                            organizations.find((org) => org.id === selected.orgId) ?? activeOrg
+                          )?.name,
+                          visitTitle: selectedVisit?.title ?? 'Visita',
+                          clientName: isClient
+                            ? profile?.name || 'Cliente'
+                            : selectedClient?.name || 'Cliente',
+                          publishedAt: selected.publishedAt,
+                          items,
+                        })
+                      }
+                    >
+                      <FileDown className="h-4 w-4" />
+                      PDF do aprovado
+                    </Button>
+                  </div>
+                ) : null}
 
                 {itemsLoading ? (
                   <p className="py-4 text-sm text-muted-foreground">Carregando itens…</p>

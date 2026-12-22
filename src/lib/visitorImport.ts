@@ -1,5 +1,12 @@
 import * as XLSX from 'xlsx'
 import type { Visitor, VisitorSex } from '@/types'
+import { detectBrDocument, normalizeBrDocument } from '@/lib/brDocument'
+
+/** Chave de deduplicação na importação: RG/CPF, senão passaporte. */
+export function visitorIdentityKey(visitor: Pick<Visitor, 'document' | 'passport'>): string {
+  const doc = visitor.document.trim() || visitor.passport?.trim() || ''
+  return doc.replace(/[.\-\s/]/g, '').toLowerCase()
+}
 
 export type ImportedVisitor = Omit<
   Visitor,
@@ -15,8 +22,9 @@ const normalize = (value: unknown) =>
 
 const aliases = {
   name: ['nome', 'nome completo', 'name', 'full name', 'visitante'],
-  document: ['documento', 'rg', 'passaporte', 'passport', 'document', 'id'],
+  document: ['documento', 'rg', 'rg ou cpf', 'rg/cpf', 'document', 'id'],
   cpf: ['cpf'],
+  passport: ['passaporte', 'passport'],
   company: ['empresa', 'company', 'organizacao'],
   role: ['cargo', 'funcao', 'role', 'title'],
   costCenter: ['centro de custos', 'centro de custo', 'cost center', 'cc'],
@@ -97,8 +105,12 @@ export function parseVisitorWorkbook(buffer: ArrayBuffer): ImportedVisitor[] {
   const headers = (rows[0] ?? []).map((value) => normalize(value))
   const nameIdx = pickColumn(headers, 'name')
   const documentIdx = pickColumn(headers, 'document')
-  if (nameIdx < 0 || documentIdx < 0) {
-    throw new Error('A planilha precisa das colunas Nome e Documento (RG/Passaporte).')
+  const passportIdx = pickColumn(headers, 'passport')
+  const cpfIdx = pickColumn(headers, 'cpf')
+  if (nameIdx < 0 || (documentIdx < 0 && passportIdx < 0 && cpfIdx < 0)) {
+    throw new Error(
+      'A planilha precisa da coluna Nome e de RG/CPF ou Passaporte.',
+    )
   }
 
   const indexes = Object.fromEntries(
@@ -109,13 +121,16 @@ export function parseVisitorWorkbook(buffer: ArrayBuffer): ImportedVisitor[] {
   for (const raw of rows.slice(1)) {
     if (!Array.isArray(raw)) continue
     const name = cell(raw, nameIdx)
-    const document = cell(raw, documentIdx)
-    if (!name || !document) continue
+    const cpf = cell(raw, cpfIdx)
+    const document = normalizeBrDocument(cell(raw, documentIdx) || cpf)
+    const passport = cell(raw, passportIdx)
+    if (!name || (!document && !passport)) continue
     const dietary = cell(raw, indexes.dietaryRestriction)
     imported.push({
       name,
       document,
-      cpf: cell(raw, indexes.cpf) || undefined,
+      cpf: cpf || (detectBrDocument(document) === 'cpf' ? document : undefined),
+      passport: passport || undefined,
       company: cell(raw, indexes.company) || undefined,
       role: cell(raw, indexes.role) || undefined,
       costCenter: cell(raw, indexes.costCenter) || undefined,

@@ -14,6 +14,7 @@ import {
   DownloadCloud,
   FileStack,
   FileText,
+  Gift,
   Link2,
   Mail,
   MessageCircle,
@@ -80,7 +81,7 @@ import { BRAZILIAN_STATES } from '@/lib/constants'
 import { usesValeDashboard } from '@/lib/orgDashboard'
 import { VALE_AUDIENCES } from '@/lib/valeAudience'
 import { VALE_VPS, valeVpLabel } from '@/lib/valeVp'
-import { playbookVisitTypeLabel, visitEventLabel } from '@/lib/visitEvent'
+import { visitEventLabel } from '@/lib/visitEvent'
 import { visitEditSchema, type VisitEditInput } from '@/lib/validations'
 import { VisitEventFields } from '@/features/visits/VisitEventFields'
 import { usesCommunityRegistration, usesConfirmationLink, usesCrmIntake } from '@/features/visitors/visitorFormConfig'
@@ -101,7 +102,9 @@ import {
   uploadDocument,
 } from '@/services/documents'
 import { createVisitor, listVisitors, getVisitorsByIds } from '@/services/visitors'
-import { parseVisitorWorkbook } from '@/lib/visitorImport'
+import { parseVisitorWorkbook, visitorIdentityKey } from '@/lib/visitorImport'
+import { describeGifts, previousGifts } from '@/features/visitors/giftHistory'
+import { RegisterGiftDialog } from '@/features/visitors/RegisterGiftDialog'
 import {
   linkVisitorToVisit,
   listVisitVisitors,
@@ -117,8 +120,6 @@ import {
 } from '@/services/visits'
 import { writeActivityLog, listActivityLogsForVisit } from '@/services/activityLogs'
 import { duplicateVisit, saveVisitAsTemplate } from '@/services/visitClone'
-import { applyPlaybookToVisit, saveVisitAsPlaybook } from '@/services/playbookApply'
-import { listPlaybooks } from '@/services/playbooks'
 import { listDocumentPlaceholders } from '@/services/documentPlaceholders'
 import { unmatchedPlaceholders } from '@/lib/operations'
 import { sendVisitSummaryEmail } from '@/services/email'
@@ -151,7 +152,6 @@ import type {
   ActivityLog,
   DocumentCategory,
   DocumentPlaceholder,
-  Playbook,
   PlaybookPhase,
   Task,
   Visit,
@@ -228,6 +228,7 @@ export function VisitDetailPage() {
   const [saving, setSaving] = useState(false)
   const [visit, setVisit] = useState<Visit | null>(null)
   const [linkedVisitors, setLinkedVisitors] = useState<Visitor[]>([])
+  const [giftVisitor, setGiftVisitor] = useState<Visitor | null>(null)
   const [visitVisitorLinks, setVisitVisitorLinks] = useState<VisitVisitor[]>([])
   const [sendingWaLinkId, setSendingWaLinkId] = useState<string | null>(null)
   const [sendingWaBulk, setSendingWaBulk] = useState(false)
@@ -239,7 +240,6 @@ export function VisitDetailPage() {
   const [tasks, setTasks] = useState<Task[]>([])
   const [activities, setActivities] = useState<Activity[]>([])
   const [pendingTasks, setPendingTasks] = useState(0)
-  const [taskCount, setTaskCount] = useState(0)
   const [togglingTaskId, setTogglingTaskId] = useState<string | null>(null)
   const [financeTotal, setFinanceTotal] = useState(0)
   const [uploading, setUploading] = useState(false)
@@ -267,10 +267,6 @@ export function VisitDetailPage() {
   const visitorImportRef = useRef<HTMLInputElement>(null)
   const [importingVisitors, setImportingVisitors] = useState(false)
   const [cloning, setCloning] = useState(false)
-  const [playbooks, setPlaybooks] = useState<Playbook[]>([])
-  const [playbookOpen, setPlaybookOpen] = useState(false)
-  const [selectedPlaybookId, setSelectedPlaybookId] = useState('')
-  const [applyingPlaybook, setApplyingPlaybook] = useState(false)
   const [duplicatePvOpen, setDuplicatePvOpen] = useState(false)
   const [duplicatePvSuggested, setDuplicatePvSuggested] = useState('')
   const deleteVisitDialog = useConfirmDelete<{ id: string; name: string }>()
@@ -365,7 +361,6 @@ export function VisitDetailPage() {
       setPlaceholders(pendingDocs)
       setTasks(tasksData)
       setActivities(activitiesData)
-      setTaskCount(tasksData.length)
       setPendingTasks(tasksData.filter((t) => t.status !== 'completed').length)
       setFinanceTotal(
         finance.reduce((sum, item) => sum + (item.serviceValue ?? 0), 0),
@@ -655,12 +650,14 @@ export function VisitDetailPage() {
         setVisitorsCatalogLoaded(true)
       }
       const byDocument = new Map(
-        catalog.map((item) => [item.document.trim().toLowerCase(), item]),
+        catalog
+          .map((item) => [visitorIdentityKey(item), item] as const)
+          .filter(([key]) => key),
       )
       let created = 0
       let linked = 0
       for (const row of rows) {
-        const key = row.document.trim().toLowerCase()
+        const key = visitorIdentityKey(row)
         let visitor = byDocument.get(key)
         if (!visitor) {
           const visitorId = await createVisitor(user.uid, activeOrgId, row)
@@ -1080,6 +1077,7 @@ export function VisitDetailPage() {
                   name: draft.name ?? visitor.name,
                   document: draft.document ?? visitor.document,
                   cpf: draft.cpf ?? visitor.cpf,
+                  passport: draft.passport ?? visitor.passport,
                   company: draft.company ?? visitor.company,
                   role: draft.role ?? visitor.role,
                   nationality: draft.nationality ?? visitor.nationality,
@@ -1134,60 +1132,6 @@ export function VisitDetailPage() {
     } finally {
       setPortalBusyId(null)
     }
-  }
-
-  const openPlaybookDialog = async () => {
-    if (!user || !activeOrgId) return
-    try {
-      const items = await listPlaybooks(activeOrgId)
-      setPlaybooks(items)
-      setSelectedPlaybookId(items[0]?.id ?? '')
-      setPlaybookOpen(true)
-      if (items.length === 0) {
-        toast.error('Crie um playbook em Configurações antes de aplicar')
-      }
-    } catch (error) {
-      console.error(error)
-      toast.error('Não foi possível carregar os playbooks')
-    }
-  }
-
-  const handleApplyPlaybook = async () => {
-    if (!user || !id || !visit || !selectedPlaybookId) return
-    setApplyingPlaybook(true)
-    try {
-      const result = await applyPlaybookToVisit({
-        playbookId: selectedPlaybookId,
-        visitId: id,
-        ownerId: user.uid,
-        startDate: visit.startDate,
-        isAdmin,
-        actorId: user.uid,
-        actorName: profile?.name,
-      })
-      toast.success(
-        `Playbook aplicado: ${result.tasks} tarefa(s), ${result.activities} atividade(s), ${result.documents} documento(s)`,
-      )
-      setPlaybookOpen(false)
-      await load({ silent: true })
-    } catch (error) {
-      console.error(error)
-      toast.error('Não foi possível aplicar o playbook')
-    } finally {
-      setApplyingPlaybook(false)
-    }
-  }
-
-  const handleSaveAsPlaybook = () => {
-    if (!user || !id) return
-    setCloning(true)
-    void saveVisitAsPlaybook(id, user.uid, isAdmin)
-      .then(() => toast.success('Playbook salvo em Configurações'))
-      .catch((error) => {
-        console.error(error)
-        toast.error('Não foi possível salvar como playbook')
-      })
-      .finally(() => setCloning(false))
   }
 
   const handleToggleChecklistTask = async (task: Task) => {
@@ -1487,13 +1431,6 @@ export function VisitDetailPage() {
                   {canWrite ? (
                     <>
                       <DropdownMenuItem
-                        disabled={!user}
-                        onClick={() => void openPlaybookDialog()}
-                      >
-                        <ClipboardList className="h-4 w-4" />
-                        Aplicar playbook
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
                         disabled={cloning || !user}
                         onClick={() => {
                           if (!user || !id || !visit) return
@@ -1526,13 +1463,6 @@ export function VisitDetailPage() {
                       >
                         <FileStack className="h-4 w-4" />
                         Salvar como modelo
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        disabled={cloning || !user}
-                        onClick={handleSaveAsPlaybook}
-                      >
-                        <ClipboardList className="h-4 w-4" />
-                        Salvar como playbook
                       </DropdownMenuItem>
                     </>
                   ) : null}
@@ -1666,7 +1596,7 @@ export function VisitDetailPage() {
               <CardContent className="space-y-3">
                 {empty ? (
                   <p className="text-sm text-muted-foreground">
-                    Nenhum item nesta fase. Aplique um playbook ou crie tarefas com fase.
+                    Nenhum item nesta fase. Crie tarefas com fase no Planejamento.
                   </p>
                 ) : null}
                 {block.tasks.map((task) => (
@@ -2156,9 +2086,25 @@ export function VisitDetailPage() {
                           <p className="text-xs text-muted-foreground">
                             {visitor.company || visitor.document}
                           </p>
+                          {previousGifts(visitor.gifts, visit.id).length > 0 ? (
+                            <p className="mt-0.5 flex items-start gap-1 text-xs text-amber-700 dark:text-amber-400">
+                              <Gift className="mt-0.5 h-3 w-3 shrink-0" />
+                              Já recebeu: {describeGifts(previousGifts(visitor.gifts, visit.id))}
+                            </p>
+                          ) : null}
                         </div>
                         {canEditVisitorsModule ? (
                           <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              title="Registrar brinde"
+                              aria-label="Registrar brinde"
+                              onClick={() => setGiftVisitor(visitor)}
+                            >
+                              <Gift className="h-4 w-4" />
+                            </Button>
                             {vvLink ? (
                               <Button
                                 type="button"
@@ -2908,60 +2854,21 @@ export function VisitDetailPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={playbookOpen} onOpenChange={setPlaybookOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Aplicar playbook</DialogTitle>
-            <DialogDescription>
-              Os itens serão adicionados a esta visita. Nada existente será substituído.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            {playbooks.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Nenhum playbook cadastrado. Crie um em Configurações.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                <Label>Playbook</Label>
-                <Select value={selectedPlaybookId} onValueChange={setSelectedPlaybookId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {playbooks.map((playbook) => (
-                      <SelectItem key={playbook.id} value={playbook.id}>
-                        {playbook.name}
-                        {playbook.visitType
-                          ? ` · ${playbookVisitTypeLabel(playbook.visitType)}`
-                          : ''}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-            {taskCount > 0 ? (
-              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-100">
-                Esta visita já tem {taskCount} tarefa(s). O playbook vai adicionar itens, não
-                substituir os atuais.
-              </p>
-            ) : null}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setPlaybookOpen(false)}>
-                Cancelar
-              </Button>
-              <Button
-                type="button"
-                disabled={applyingPlaybook || !selectedPlaybookId}
-                onClick={() => void handleApplyPlaybook()}
-              >
-                {applyingPlaybook ? 'Aplicando...' : 'Aplicar'}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <RegisterGiftDialog
+        visitor={giftVisitor}
+        visit={{ id: visit.id, title: visit.title }}
+        onOpenChange={(open) => {
+          if (!open) setGiftVisitor(null)
+        }}
+        onSaved={(visitorId, gifts) => {
+          setLinkedVisitors((prev) =>
+            prev.map((v) => (v.id === visitorId ? { ...v, gifts } : v)),
+          )
+          setAllVisitors((prev) =>
+            prev.map((v) => (v.id === visitorId ? { ...v, gifts } : v)),
+          )
+        }}
+      />
 
       <ConfirmDeleteDialog
         open={deleteVisitDialog.open}

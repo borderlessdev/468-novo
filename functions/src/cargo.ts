@@ -10,6 +10,9 @@ export const EMPLOYEE_CARGOS = [
   'nact',
   'finan',
   'analista',
+  'analista_pleno',
+  'analista_senior',
+  'analista_master',
 ] as const
 
 export type EmployeeCargo = (typeof EMPLOYEE_CARGOS)[number]
@@ -17,6 +20,17 @@ export type EmployeeCargo = (typeof EMPLOYEE_CARGOS)[number]
 export const CARGO_REGIONS = ['ma_pa', 'mg', 'rs'] as const
 
 export type CargoRegion = (typeof CARGO_REGIONS)[number]
+
+const ANALYST_CARGOS: readonly EmployeeCargo[] = [
+  'analista',
+  'analista_pleno',
+  'analista_senior',
+  'analista_master',
+]
+
+export function isAnalystCargo(cargo: unknown): boolean {
+  return typeof cargo === 'string' && (ANALYST_CARGOS as readonly string[]).includes(cargo)
+}
 
 export function isEmployeeCargo(value: unknown): value is EmployeeCargo {
   return typeof value === 'string' && (EMPLOYEE_CARGOS as readonly string[]).includes(value)
@@ -33,7 +47,7 @@ export function normalizeCargoInput(
   if (!isEmployeeCargo(cargo)) {
     return { error: 'Cargo inválido.' }
   }
-  if (cargo === 'analista') {
+  if (isAnalystCargo(cargo)) {
     if (!isCargoRegion(region)) {
       return { error: 'Selecione a região do analista (MA/PA, MG ou RS).' }
     }
@@ -49,7 +63,7 @@ export function readCargoFields(data: {
 }): { cargo: EmployeeCargo | null; cargoRegion: CargoRegion | null } {
   const cargo = isEmployeeCargo(data.cargo) ? data.cargo : null
   if (!cargo) return { cargo: null, cargoRegion: null }
-  if (cargo === 'analista' && isCargoRegion(data.cargoRegion)) {
+  if (isAnalystCargo(cargo) && isCargoRegion(data.cargoRegion)) {
     return { cargo, cargoRegion: data.cargoRegion }
   }
   return { cargo, cargoRegion: null }

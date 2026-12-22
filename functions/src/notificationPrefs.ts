@@ -8,6 +8,8 @@ export const NOTIFICATION_PREFERENCE_BY_TYPE: Record<string, string> = {
   finance_nf_due: 'financeNfDue',
   finance_nf_overdue: 'financeNfOverdue',
   finance_approval: 'financeApproval',
+  finance_payable_ready: 'financePayableReady',
+  finance_paid: 'financePaid',
   visit_status_changed: 'visitStatusChanged',
   visit_created: 'visitCreated',
   visit_soon: 'visitSoon',

@@ -31,6 +31,7 @@ import {
   type ExperienceTab,
 } from '@/lib/visitEvent'
 import { cn, formatDate } from '@/lib/utils'
+import { enabledEventKinds, isVisitEnabled, useOrgModules } from '@/lib/orgModules'
 import { listVisits } from '@/services/visits'
 import type { Visit, VisitEventKind, VisitStatus } from '@/types'
 import { Badge } from '@/components/ui/badge'
@@ -153,7 +154,19 @@ export function VisitsPage() {
     }
   }, [applyPeriodRange, range.endIso, range.startIso, searchParams])
 
-  const tabKinds = kindsForExperienceTab(experienceTab)
+  const orgModules = useOrgModules()
+  const visibleTabs = EXPERIENCE_TABS.filter(
+    ({ value }) =>
+      (value !== 'visitas' || orgModules.visits) && (value !== 'eventos' || orgModules.events),
+  )
+  useEffect(() => {
+    if (experienceTab === 'visitas' && !orgModules.visits) setExperienceTab('eventos')
+    if (experienceTab === 'eventos' && !orgModules.events) setExperienceTab('visitas')
+  }, [experienceTab, orgModules.events, orgModules.visits])
+
+  const tabKinds = kindsForExperienceTab(experienceTab).filter((kind) =>
+    enabledEventKinds(orgModules).includes(kind),
+  )
   const openCreate = () => openNew(experienceTab === 'eventos' ? 'evento' : undefined)
 
   const load = useCallback(async () => {
@@ -179,7 +192,7 @@ export function VisitsPage() {
     return visits.filter((visit) => {
       const tabOk =
         experienceTab === 'periodo'
-          ? true
+          ? isVisitEnabled(orgModules, visit)
           : experienceTab === 'eventos'
             ? visit.eventKind === 'evento'
             : visit.eventKind !== 'evento'
@@ -203,7 +216,7 @@ export function VisitsPage() {
 
       return tabOk && statusOk && eventKindOk && stateOk && periodOk
     })
-  }, [visits, experienceTab, statusFilter, eventKindFilter, stateFilter, startDateFilter, endDateFilter])
+  }, [visits, experienceTab, statusFilter, eventKindFilter, stateFilter, startDateFilter, endDateFilter, orgModules])
 
   return (
     <div className="animate-fade-in space-y-5">
@@ -229,7 +242,7 @@ export function VisitsPage() {
         role="tablist"
         aria-label="Visualização de experiências"
       >
-        {EXPERIENCE_TABS.map(({ value, label, icon: Icon }) => (
+        {visibleTabs.map(({ value, label, icon: Icon }) => (
           <Button
             key={value}
             type="button"

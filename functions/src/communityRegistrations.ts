@@ -28,7 +28,7 @@ function isCommunityIntake(data: FirebaseFirestore.DocumentData): boolean {
 function cleanDraft(raw: unknown): Draft {
   if (!raw || typeof raw !== 'object') return {}
   const allowed = [
-    'name', 'document', 'cpf', 'company', 'role', 'nationality', 'sex', 'birthDate',
+    'name', 'document', 'cpf', 'passport', 'company', 'role', 'nationality', 'sex', 'birthDate',
     'phone', 'email', 'emergencyPhone', 'neighborhood', 'weightKg', 'shoeSize',
     'shirtSize', 'dietaryHasRestriction', 'dietaryRestriction', 'mobilityReduced',
     'mobilityNotes', 'comorbidity', 'comorbidityNotes', 'specialAttention',

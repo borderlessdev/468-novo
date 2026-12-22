@@ -70,6 +70,7 @@ function mapVisitor(id: string, data: Record<string, unknown>): Visitor {
     name: String(data.name ?? ''),
     document: String(data.document ?? ''),
     cpf: data.cpf ? String(data.cpf) : undefined,
+    passport: data.passport ? String(data.passport) : undefined,
     company: data.company ? String(data.company) : undefined,
     role: data.role ? String(data.role) : undefined,
     costCenter: data.costCenter ? String(data.costCenter) : undefined,
@@ -115,6 +116,9 @@ function mapVisitor(id: string, data: Record<string, unknown>): Visitor {
         name: String(item.name ?? ''),
         quantity: item.quantity != null ? Number(item.quantity) : undefined,
         notes: item.notes ? String(item.notes) : undefined,
+        visitId: item.visitId ? String(item.visitId) : undefined,
+        visitTitle: item.visitTitle ? String(item.visitTitle) : undefined,
+        givenAt: item.givenAt ? String(item.givenAt) : undefined,
       }
     }),
     lgpdConsent: data.lgpdConsent === true,
@@ -158,13 +162,16 @@ export async function listVisitors(orgId: string): Promise<Visitor[]> {
 
 function sanitizeGifts(
   gifts: Visitor['gifts'] | undefined,
-): { name: string; quantity: number | null; notes: string | null }[] {
+): Record<string, string | number | null>[] {
   return (gifts ?? [])
     .filter((g) => g.name?.trim())
     .map((g) => ({
       name: g.name.trim(),
       quantity: g.quantity != null && Number.isFinite(g.quantity) ? g.quantity : null,
       notes: g.notes?.trim() ? g.notes.trim() : null,
+      visitId: g.visitId || null,
+      visitTitle: g.visitTitle?.trim() || null,
+      givenAt: g.givenAt || null,
     }))
 }
 
@@ -181,6 +188,7 @@ function visitorWritePayload(
     name: data.name,
     document: data.document,
     cpf: data.cpf !== undefined ? data.cpf || null : undefined,
+    passport: data.passport !== undefined ? data.passport || null : undefined,
     company: data.company !== undefined ? data.company || null : undefined,
     role: data.role !== undefined ? data.role || null : undefined,
     costCenter:

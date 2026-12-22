@@ -12,7 +12,22 @@ export const EMPLOYEE_CARGOS: readonly EmployeeCargo[] = [
   'nact',
   'finan',
   'analista',
+  'analista_pleno',
+  'analista_senior',
+  'analista_master',
 ] as const
+
+const ANALYST_CARGOS: readonly EmployeeCargo[] = [
+  'analista',
+  'analista_pleno',
+  'analista_senior',
+  'analista_master',
+]
+
+/** Analistas (todos os níveis) exigem região. */
+export function isAnalystCargo(cargo: EmployeeCargo | string | undefined | null): boolean {
+  return typeof cargo === 'string' && (ANALYST_CARGOS as readonly string[]).includes(cargo)
+}
 
 export const CARGO_REGIONS: readonly CargoRegion[] = ['ma_pa', 'mg', 'rs'] as const
 
@@ -52,6 +67,9 @@ export const EMPLOYEE_CARGO_GROUPS: EmployeeCargoGroup[] = [
       { value: 'nact', label: 'NACT', depth: 1 },
       { value: 'finan', label: 'FINAN', depth: 1 },
       { value: 'analista', label: 'Analista', depth: 1 },
+      { value: 'analista_pleno', label: 'Analista Pleno', depth: 1 },
+      { value: 'analista_senior', label: 'Analista Sênior', depth: 1 },
+      { value: 'analista_master', label: 'Analista Master', depth: 1 },
     ],
   },
 ]
@@ -130,7 +148,7 @@ export function formatMemberCargo(
 ): string {
   const label = cargoLabel(cargo)
   if (!cargo) return label
-  if (cargo === 'analista' && region) {
+  if (isAnalystCargo(cargo) && region) {
     return `${label} · ${cargoRegionLabel(region)}`
   }
   return label
@@ -161,6 +179,12 @@ export function cargoBadgeClassName(cargo: EmployeeCargo | undefined | null): st
       return 'border-transparent bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-200'
     case 'analista':
       return 'border-transparent bg-orange-100 text-orange-900 dark:bg-orange-500/20 dark:text-orange-200'
+    case 'analista_pleno':
+      return 'border-transparent bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200'
+    case 'analista_senior':
+      return 'border-transparent bg-rose-100 text-rose-900 dark:bg-rose-500/20 dark:text-rose-200'
+    case 'analista_master':
+      return 'border-transparent bg-red-100 text-red-900 dark:bg-red-500/20 dark:text-red-200'
     default:
       return 'border-transparent bg-muted text-muted-foreground'
   }
@@ -173,7 +197,7 @@ export function normalizeCargoInput(
   if (!isEmployeeCargo(cargo)) {
     return { error: 'Cargo inválido.' }
   }
-  if (cargo === 'analista') {
+  if (isAnalystCargo(cargo)) {
     if (!isCargoRegion(region)) {
       return { error: 'Selecione a região do analista (MA/PA, MG ou RS).' }
     }

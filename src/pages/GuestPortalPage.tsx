@@ -28,6 +28,7 @@ import {
 } from '@/features/visitors/visitorFormConfig'
 import {
   draftToProfileForm,
+  hasIdentityDocument,
   mergeProfilePatch,
   profileFormToDraft,
   EMPTY_VISITOR_PROFILE,
@@ -412,11 +413,11 @@ export function GuestPortalPage({ mode = 'portal' }: { mode?: 'portal' | 'badge'
       return
     }
     for (let i = 0; i < drafts.length; i += 1) {
-      if (!drafts[i].name.trim() || !drafts[i].document.trim()) {
+      if (!drafts[i].name.trim() || !hasIdentityDocument(drafts[i])) {
         toast.error(
           locale === 'en'
-            ? `Visitor ${i + 1}: name and document are required.`
-            : `Visitante ${i + 1}: nome e documento são obrigatórios.`,
+            ? `Visitor ${i + 1}: name and a Brazilian ID or passport are required.`
+            : `Visitante ${i + 1}: nome e RG/CPF ou passaporte são obrigatórios.`,
         )
         return
       }

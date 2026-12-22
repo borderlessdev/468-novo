@@ -7,12 +7,19 @@ import type {
 } from '@/types'
 import { parseOptionalNumber } from '@/lib/validations'
 import { formatWeightKgNumber, parseWeightKg } from '@/lib/utils'
+import { detectBrDocument, normalizeBrDocument } from '@/lib/brDocument'
+
+/** RG/CPF ou passaporte: ao menos um é obrigatório. */
+export function hasIdentityDocument(values: { document?: string; passport?: string }): boolean {
+  return Boolean(values.document?.trim() || values.passport?.trim())
+}
 
 /** Valores controlados do formulário VIP/Comunidade (CRM e portal). */
 export interface VisitorProfileFormValues {
   name: string
   document: string
   cpf: string
+  passport: string
   company: string
   role: string
   costCenter: string
@@ -58,6 +65,7 @@ export const EMPTY_VISITOR_PROFILE: VisitorProfileFormValues = {
   name: '',
   document: '',
   cpf: '',
+  passport: '',
   company: '',
   role: '',
   costCenter: '',
@@ -132,8 +140,9 @@ export function visitorToProfileForm(visitor: Visitor): VisitorProfileFormValues
   return {
     ...EMPTY_VISITOR_PROFILE,
     name: visitor.name,
-    document: visitor.document,
+    document: visitor.document || visitor.cpf || '',
     cpf: visitor.cpf ?? '',
+    passport: visitor.passport ?? '',
     company: visitor.company ?? '',
     role: visitor.role ?? '',
     costCenter: visitor.costCenter ?? '',
@@ -186,8 +195,9 @@ export function draftToProfileForm(
   return {
     ...EMPTY_VISITOR_PROFILE,
     name: draft?.name ?? fallback?.name ?? '',
-    document: draft?.document ?? '',
+    document: draft?.document || draft?.cpf || '',
     cpf: draft?.cpf ?? '',
+    passport: draft?.passport ?? '',
     company: draft?.company ?? fallback?.company ?? '',
     role: draft?.role ?? '',
     nationality: draft?.nationality ?? '',
@@ -262,8 +272,12 @@ export function profileFormToVisitorPayload(
     'id' | 'ownerId' | 'orgId' | 'createdAt' | 'updatedAt' | 'gifts'
   > = {
     name: values.name.trim(),
-    document: values.document.trim(),
-    cpf: values.cpf.trim() || undefined,
+    document: normalizeBrDocument(values.document),
+    cpf:
+      detectBrDocument(values.document) === 'cpf'
+        ? normalizeBrDocument(values.document)
+        : values.cpf.trim() || undefined,
+    passport: values.passport.trim(),
     company: values.company.trim() || undefined,
     role: values.role.trim() || undefined,
     costCenter: values.costCenter.trim(),
@@ -322,6 +336,7 @@ export function profileFormToDraft(
     name: base.name,
     document: base.document,
     cpf: base.cpf,
+    passport: base.passport,
     company: base.company,
     role: base.role,
     costCenter: base.costCenter,

@@ -26,7 +26,7 @@ import {
   type AccountType,
 } from '@/lib/accountType'
 import { mergeModulePermissions } from '@/lib/access'
-import { CARGO_REGION_OPTIONS, formatMemberCargo } from '@/lib/cargo'
+import { CARGO_REGION_OPTIONS, formatMemberCargo, isAnalystCargo } from '@/lib/cargo'
 import { changeUserAccountType } from '@/services/accountType'
 import { changeEmployeeCargo } from '@/services/employeeCargo'
 import { updateUserModulePermissions } from '@/services/users'
@@ -97,7 +97,7 @@ export function EditMemberDialog({
   const currentCargoLabel = formatMemberCargo(member.cargo, member.cargoRegion)
   const nextCargoLabel = formatMemberCargo(
     cargo || undefined,
-    cargo === 'analista' ? (region as CargoRegion) || undefined : undefined,
+    isAnalystCargo(cargo) ? (region as CargoRegion) || undefined : undefined,
   )
 
   const typeDirty = canChangeType && accountType !== currentType
@@ -105,7 +105,7 @@ export function EditMemberDialog({
     canChangeCargo &&
     cargo !== '' &&
     (cargo !== (member.cargo ?? '') ||
-      (cargo === 'analista'
+      (isAnalystCargo(cargo)
         ? region !== (member.cargoRegion ?? '')
         : Boolean(member.cargoRegion)))
   const currentPerms = mergeModulePermissions(profile?.modulePermissions)
@@ -116,7 +116,7 @@ export function EditMemberDialog({
 
   const handleSave = async () => {
     if (!dirty) return
-    if (canChangeCargo && cargo === 'analista' && !region) {
+    if (canChangeCargo && isAnalystCargo(cargo) && !region) {
       toast.error('Selecione a região do analista.')
       return
     }
@@ -134,7 +134,7 @@ export function EditMemberDialog({
           orgId: member.orgId,
           uid: member.uid,
           cargo,
-          cargoRegion: cargo === 'analista' ? (region as CargoRegion) : null,
+          cargoRegion: isAnalystCargo(cargo) ? (region as CargoRegion) : null,
         })
       }
       if (permissionsDirty) {
@@ -213,7 +213,7 @@ export function EditMemberDialog({
                 value={cargo || undefined}
                 onValueChange={(value) => {
                   setCargo(value as EmployeeCargo)
-                  if (value !== 'analista') setRegion('')
+                  if (!isAnalystCargo(value)) setRegion('')
                 }}
                 disabled={saving}
               >
@@ -224,7 +224,7 @@ export function EditMemberDialog({
                   <CargoSelectItems />
                 </SelectContent>
               </Select>
-              {cargo === 'analista' ? (
+              {isAnalystCargo(cargo) ? (
                 <AppSelect
                   value={region || undefined}
                   onValueChange={(value) => setRegion(value as CargoRegion)}

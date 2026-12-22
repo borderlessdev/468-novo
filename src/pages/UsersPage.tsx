@@ -46,6 +46,7 @@ import {
   cargoGroupLabel,
   cargoSortIndex,
   formatMemberCargo,
+  isAnalystCargo,
   normalizeCargoInput,
 } from '@/lib/cargo'
 import { CargoSelectItems } from '@/features/users/CargoSelectItems'
@@ -54,6 +55,7 @@ import { orgRoleLabel } from '@/lib/org'
 import {
   createInvite,
   cancelInvite,
+  excludeInvitesOfMembers,
   listPendingInvitesByOrg,
   subscribePendingInvitesByOrg,
 } from '@/services/invites'
@@ -296,8 +298,11 @@ export function UsersPage() {
   )
 
   const staffInvites = useMemo(
-    () => pendingInvites.filter((invite) => invite.role !== 'client'),
-    [pendingInvites],
+    () =>
+      excludeInvitesOfMembers(pendingInvites, members).filter(
+        (invite) => invite.role !== 'client',
+      ),
+    [members, pendingInvites],
   )
 
   const filteredMembers = useMemo(() => {
@@ -482,7 +487,7 @@ export function UsersPage() {
                     value={inviteCargo || undefined}
                     onValueChange={(v) => {
                       setInviteCargo(v as EmployeeCargo)
-                      if (v !== 'analista') setInviteCargoRegion('')
+                      if (!isAnalystCargo(v)) setInviteCargoRegion('')
                     }}
                   >
                     <SelectTrigger id="users-invite-cargo">
@@ -496,7 +501,7 @@ export function UsersPage() {
                     Perfil fixo: funcionário. Clientes entram pelo convite na visita.
                   </p>
                 </div>
-                {inviteCargo === 'analista' ? (
+                {isAnalystCargo(inviteCargo) ? (
                   <div className="space-y-2">
                     <Label htmlFor="users-invite-region">Região *</Label>
                     <AppSelect
@@ -528,7 +533,7 @@ export function UsersPage() {
                     inviting ||
                     !inviteEmail.trim() ||
                     !inviteCargo ||
-                    (inviteCargo === 'analista' && !inviteCargoRegion) ||
+                    (isAnalystCargo(inviteCargo) && !inviteCargoRegion) ||
                     atCapacity
                   }
                 >

@@ -74,6 +74,8 @@ function mapItem(id: string, data: Record<string, unknown>): FinanceItem {
     winningCompany: data.winningCompany ? String(data.winningCompany) : undefined,
     nfReceived: Boolean(data.nfReceived),
     nfPaid: data.nfPaid === true,
+    paidAt: data.paidAt ? String(data.paidAt) : undefined,
+    paidBy: data.paidBy ? String(data.paidBy) : undefined,
     nfDueDate: data.nfDueDate ? String(data.nfDueDate) : undefined,
     approvalStatus:
       data.approvalStatus === 'approved' || data.approvalStatus === 'rejected'

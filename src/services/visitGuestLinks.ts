@@ -176,6 +176,7 @@ function mapDraft(data: Record<string, unknown>): GuestVisitorDraft {
     name: data.name ? String(data.name) : undefined,
     document: data.document ? String(data.document) : undefined,
     cpf: data.cpf ? String(data.cpf) : undefined,
+    passport: data.passport ? String(data.passport) : undefined,
     company: data.company ? String(data.company) : undefined,
     role: data.role ? String(data.role) : undefined,
     nationality: data.nationality ? String(data.nationality) : undefined,
@@ -233,6 +234,7 @@ function cleanDraft(draft: GuestVisitorDraft): Record<string, unknown> {
   result.name = text(draft.name)
   result.document = text(draft.document)
   result.cpf = text(draft.cpf)
+  result.passport = text(draft.passport)
   result.company = text(draft.company)
   result.role = text(draft.role)
   result.nationality = text(draft.nationality)
@@ -609,6 +611,7 @@ function draftToVisitorUpdate(
   if (draft.name) payload.name = draft.name
   if (draft.document) payload.document = draft.document
   if (draft.cpf) payload.cpf = draft.cpf
+  if (draft.passport) payload.passport = draft.passport
   if (draft.company) payload.company = draft.company
   if (draft.role) payload.role = draft.role
   if (draft.costCenter) payload.costCenter = draft.costCenter

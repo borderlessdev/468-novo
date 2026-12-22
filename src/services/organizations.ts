@@ -19,7 +19,7 @@ import {
 import { deleteObject, listAll, ref as storageRef } from 'firebase/storage'
 import { db, storage } from '@/lib/firebase'
 import { organizationMemberId } from '@/lib/org'
-import { isCargoRegion, isEmployeeCargo } from '@/lib/cargo'
+import { isAnalystCargo, isCargoRegion, isEmployeeCargo } from '@/lib/cargo'
 import { getTrashExpiresAt } from '@/lib/trash'
 import type { InviteRole, Organization, OrganizationMember, OrgRole } from '@/types'
 
@@ -78,6 +78,13 @@ function mapOrganization(id: string, data: Record<string, unknown>): Organizatio
     logoUrl: data.logoUrl ? String(data.logoUrl) : undefined,
     logoStoragePath: data.logoStoragePath ? String(data.logoStoragePath) : undefined,
     dashboardVariant: data.dashboardVariant === 'vale' ? 'vale' : 'default',
+    enabledModules:
+      data.enabledModules && typeof data.enabledModules === 'object'
+        ? {
+            visits: (data.enabledModules as Record<string, unknown>).visits !== false,
+            events: (data.enabledModules as Record<string, unknown>).events !== false,
+          }
+        : undefined,
     isDeleted: data.isDeleted === true,
     deletedAt: data.deletedAt,
     deletedBy: data.deletedBy ? String(data.deletedBy) : undefined,
@@ -98,7 +105,7 @@ function mapMember(id: string, data: Record<string, unknown>): OrganizationMembe
     orgRole: (data.orgRole as OrgRole) ?? 'user',
     cargo,
     cargoRegion:
-      cargo === 'analista' && isCargoRegion(data.cargoRegion) ? data.cargoRegion : undefined,
+      isAnalystCargo(cargo) && isCargoRegion(data.cargoRegion) ? data.cargoRegion : undefined,
     department: data.department ? String(data.department) : undefined,
     invitedBy: data.invitedBy ? String(data.invitedBy) : undefined,
     joinedAt: data.joinedAt,
@@ -301,7 +308,13 @@ export async function updateOrganization(
   data: Partial<
     Pick<
       Organization,
-      'name' | 'maxUsers' | 'status' | 'logoUrl' | 'logoStoragePath' | 'dashboardVariant'
+      | 'name'
+      | 'maxUsers'
+      | 'status'
+      | 'logoUrl'
+      | 'logoStoragePath'
+      | 'dashboardVariant'
+      | 'enabledModules'
     >
   >,
 ): Promise<void> {

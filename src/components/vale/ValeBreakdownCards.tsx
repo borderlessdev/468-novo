@@ -12,6 +12,7 @@ import {
   type CountRow,
   type MonthRow,
 } from '@/lib/valeDashboardData'
+import { countLabel, VISIT_NOUN, type ExperienceNoun } from '@/lib/experienceNoun'
 
 const STATE_COLOR = '#1CAF94'
 const STATE_COLOR_TOP = '#0B6F5E'
@@ -26,6 +27,7 @@ type Props = {
   onSelectStates: (keys: string[]) => void
   onSelectVps: (keys: string[]) => void
   onSelectMonth: (key: string) => void
+  noun?: ExperienceNoun
 }
 
 function CardTitleRow({
@@ -55,7 +57,9 @@ export function ValeBreakdownCards({
   onSelectStates,
   onSelectVps,
   onSelectMonth,
+  noun = VISIT_NOUN,
 }: Props) {
+  const tooltipValue = (n: number) => countLabel(n, noun)
   const stateChartRows = useMemo(() => {
     // Lista todos os estados, mesmo sem visitas (as linhas já vêm ordenadas).
     const rows: (ValeBarRow & { memberKeys: string[] })[] = stateRows.map((row, index) => ({
@@ -96,7 +100,7 @@ export function ValeBreakdownCards({
           const key = String((first as { name?: unknown } | null)?.name ?? '')
           const row = byKey.get(key)
           if (!row) return ''
-          return `<b>${row.label}</b><br/>${row.count} visita${row.count === 1 ? '' : 's'}`
+          return `<b>${row.label}</b><br/>${countLabel(row.count, noun)}`
         },
       },
       grid: { left: 36, right: 16, top: 16, bottom: 28 },
@@ -145,7 +149,7 @@ export function ValeBreakdownCards({
         },
       ],
     }
-  }, [monthRows])
+  }, [monthRows, noun])
 
   const monthEvents = useMemo(
     () => ({
@@ -171,7 +175,7 @@ export function ValeBreakdownCards({
           <div className="min-w-0 sm:pr-5">
             <CardTitleRow
               icon={MapPin}
-              title="Total de visitas por Estado"
+              title={`Total de ${noun.many} por Estado`}
               action={
                 <button
                   type="button"
@@ -186,12 +190,13 @@ export function ValeBreakdownCards({
             />
             {stateChartRows.length === 0 ? (
               <p className="py-8 text-center text-sm text-[#4B5B58]">
-                Nenhuma visita no ciclo.
+                {noun.none} no ciclo.
               </p>
             ) : (
               <ValeBarChart
                 rows={visibleStateRows}
                 labelWidth={90}
+                tooltipValue={tooltipValue}
                 onSelect={(key) => {
                   const row = stateByKey.get(key)
                   if (row) onSelectStates(row.memberKeys)
@@ -201,15 +206,16 @@ export function ValeBreakdownCards({
           </div>
 
           <div className="min-w-0 sm:border-l sm:border-slate-200 sm:pl-5">
-            <CardTitleRow icon={Users} title="Visitas por demandante" />
+            <CardTitleRow icon={Users} title={`${noun.Many} por demandante`} />
             {vpChartRows.length === 0 ? (
               <p className="py-8 text-center text-sm text-[#4B5B58]">
-                Nenhuma visita no ciclo.
+                {noun.none} no ciclo.
               </p>
             ) : (
               <ValeBarChart
                 rows={vpChartRows}
                 labelWidth={130}
+                tooltipValue={tooltipValue}
                 onSelect={(key) => {
                   const row = vpByKey.get(key)
                   if (row) onSelectVps(row.memberKeys)
@@ -223,7 +229,7 @@ export function ValeBreakdownCards({
       <Card className="border-slate-200 bg-white p-5 text-[#0F3D38] lg:col-span-2">
         <div className="mb-2 flex items-center gap-2">
           <CalendarDays className="h-4 w-4 text-[#005F5B]" aria-hidden />
-          <h3 className="text-sm font-semibold text-[#0F3D38]">Visitas por mês</h3>
+          <h3 className="text-sm font-semibold text-[#0F3D38]">{noun.Many} por mês</h3>
         </div>
         <ReactECharts
           option={monthOption}
@@ -243,15 +249,16 @@ export function ValeBreakdownCards({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-[#0F3D38]">
               <MapPin className="h-5 w-5 text-[#005F5B]" aria-hidden />
-              Total de visitas por Estado
+              Total de {noun.many} por Estado
             </DialogTitle>
             <DialogDescription className="text-[#4B5B58]">
-              Todos os estados, inclusive os sem visitas no ciclo. Clique numa barra para ver as
-              visitas.
+              Todos os estados, inclusive os sem {noun.many} no ciclo. Clique numa barra para ver
+              os detalhes.
             </DialogDescription>
           </DialogHeader>
           <ValeBarChart
             rows={stateChartRows}
+            tooltipValue={tooltipValue}
             labelWidth={70}
             rowHeight={34}
             onSelect={(key) => {

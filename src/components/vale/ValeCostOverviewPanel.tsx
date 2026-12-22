@@ -5,6 +5,7 @@ import { CalendarDays, CheckCircle2, Clock3, Users } from 'lucide-react'
 import { ValeBarChart, type ValeBarRow } from '@/components/vale/ValeBarChart'
 import { cn } from '@/lib/utils'
 import { NO_VP_LABEL } from '@/lib/valeDashboardData'
+import { countLabel, VISIT_NOUN, type ExperienceNoun } from '@/lib/experienceNoun'
 import { VALE_VPS } from '@/lib/valeVp'
 
 /** Uma cor por VP, na ordem de `VALE_VPS`. */
@@ -57,9 +58,11 @@ export function ValeCostOverviewPanel({
   vpRows = [],
   onSelectVp,
   onSelectKpi,
+  noun = VISIT_NOUN,
   className,
 }: {
   stats: ValeCostOverviewStats
+  noun?: ExperienceNoun
   vpRows?: ValeVpChartRow[]
   /** Clique na barra ou no nome da VP — abre a lista das visitas dessa área. */
   onSelectVp?: (label: string) => void
@@ -84,7 +87,7 @@ export function ValeCostOverviewPanel({
     {
       kind: 'total',
       value: String(stats.totalVisits),
-      label: 'Total de visitas do ciclo',
+      label: `Total de ${noun.many} do ciclo`,
       color: '#FFFFFF',
       icon: CalendarDays,
       iconColor: '#5EE0CB',
@@ -94,7 +97,7 @@ export function ValeCostOverviewPanel({
     {
       kind: 'realized',
       value: String(stats.realizedVisits),
-      label: 'Visitas realizadas',
+      label: `${noun.Many} ${noun.Realized.toLowerCase()}`,
       color: '#FFFFFF',
       icon: CheckCircle2,
       iconColor: '#34D399',
@@ -103,7 +106,7 @@ export function ValeCostOverviewPanel({
     {
       kind: 'pending',
       value: String(stats.pendingVisits),
-      label: 'Visitas a realizar',
+      label: `${noun.Many} a realizar`,
       color: PENDING_COLOR,
       icon: Clock3,
       iconColor: PENDING_COLOR,
@@ -147,10 +150,10 @@ export function ValeCostOverviewPanel({
     const data =
       total > 0
         ? [
-            { name: 'Realizadas', value: stats.realizedVisits, itemStyle: { color: REALIZED_COLOR } },
+            { name: noun.Realized, value: stats.realizedVisits, itemStyle: { color: REALIZED_COLOR } },
             { name: 'A realizar', value: stats.pendingVisits, itemStyle: { color: PENDING_COLOR } },
           ].filter((item) => item.value > 0)
-        : [{ name: 'Sem visitas', value: 1, itemStyle: { color: 'rgba(255,255,255,0.18)' } }]
+        : [{ name: `Sem ${noun.many}`, value: 1, itemStyle: { color: 'rgba(255,255,255,0.18)' } }]
     return {
       tooltip: {
         trigger: 'item',
@@ -159,8 +162,8 @@ export function ValeCostOverviewPanel({
         textStyle: { color: '#FFFFFF', fontSize: 12 },
         formatter: (params: unknown) => {
           const p = params as { name?: string; value?: number; percent?: number }
-          if (total === 0) return 'Sem visitas no ciclo'
-          return `<b>${p.name ?? ''}</b><br/>${p.value ?? 0} visita(s) · ${Math.round(p.percent ?? 0)}%`
+          if (total === 0) return `Sem ${noun.many} no ciclo`
+          return `<b>${p.name ?? ''}</b><br/>${countLabel(p.value ?? 0, noun)} · ${Math.round(p.percent ?? 0)}%`
         },
       },
       title: {
@@ -186,20 +189,20 @@ export function ValeCostOverviewPanel({
         },
       ],
     }
-  }, [stats.realizedVisits, stats.pendingVisits, total, onSelectKpi])
+  }, [stats.realizedVisits, stats.pendingVisits, total, onSelectKpi, noun])
 
   const donutEvents = useMemo(
     () => ({
       click: (params: { name?: string }) => {
-        if (params.name === 'Realizadas') onSelectKpi?.('realized')
+        if (params.name === noun.Realized) onSelectKpi?.('realized')
         else if (params.name === 'A realizar') onSelectKpi?.('pending')
       },
     }),
-    [onSelectKpi],
+    [onSelectKpi, noun],
   )
 
   const legend = [
-    { label: 'Realizadas', pct: realizedPct, value: stats.realizedVisits, color: REALIZED_COLOR, kind: 'realized' as const },
+    { label: noun.Realized, pct: realizedPct, value: stats.realizedVisits, color: REALIZED_COLOR, kind: 'realized' as const },
     { label: 'A realizar', pct: pendingPct, value: stats.pendingVisits, color: PENDING_COLOR, kind: 'pending' as const },
   ]
 
@@ -248,7 +251,7 @@ export function ValeCostOverviewPanel({
                   >
                     {kpi.wrapLabel ? (
                       <>
-                        Total de visitas
+                        Total de {noun.many}
                         <br />
                         do ciclo
                       </>
@@ -296,7 +299,7 @@ export function ValeCostOverviewPanel({
 
       <div className="mt-7 grid gap-6 @min-[56rem]:grid-cols-[1.15fr_1px_1fr] @min-[56rem]:gap-0">
         <div className="min-w-0 @min-[56rem]:pr-8">
-          <h3 className={CHART_TITLE}>Visitas por VP</h3>
+          <h3 className={CHART_TITLE}>{noun.Many} por VP</h3>
           <div className="mt-3">
             {barRows.length > 0 ? (
               <ValeBarChart
@@ -307,9 +310,10 @@ export function ValeCostOverviewPanel({
                 axisHeadroom={1.4}
                 gradient
                 onSelect={onSelectVp}
+                tooltipValue={(n) => countLabel(n, noun)}
               />
             ) : (
-              <p className="py-10 text-center text-sm text-white/70">Nenhuma visita no ciclo.</p>
+              <p className="py-10 text-center text-sm text-white/70">{noun.none} no ciclo.</p>
             )}
           </div>
         </div>
@@ -318,7 +322,7 @@ export function ValeCostOverviewPanel({
         <div aria-hidden className="h-px w-full bg-white/60 @min-[56rem]:h-auto @min-[56rem]:w-px" />
 
         <div className="flex min-w-0 flex-col @min-[56rem]:pl-8">
-          <h3 className={CHART_TITLE}>Realizadas × a realizar</h3>
+          <h3 className={CHART_TITLE}>{noun.Realized} × a realizar</h3>
           {/* flex-1 + items-center: rosca e legenda centralizadas na altura restante do painel. */}
           <div className="mt-4 flex flex-1 flex-col items-center justify-center gap-4 sm:flex-row @min-[70rem]:gap-6">
             {/* Rosca menor em painéis estreitos, para o rótulo "Realizadas (68%)" caber numa linha. */}

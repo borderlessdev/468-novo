@@ -420,7 +420,7 @@ export function ReportsPage() {
           const visitor = visitors.find((v) => v.id === visitorFilterId)
           return [
             visitor?.name ?? '',
-            visitor?.document ?? visitor?.cpf ?? '',
+            visitor?.document || visitor?.cpf || visitor?.passport || '',
             visit.title,
             visitEventLabel(visit),
             formatDate(visit.startDate),
@@ -453,7 +453,7 @@ export function ReportsPage() {
       ],
       rows: selected.map((visitor) => [
         visitor.name,
-        visitor.document ?? visitor.cpf ?? '',
+        visitor.document || visitor.cpf || visitor.passport || '',
         visitor.company ?? '',
         visitor.email ?? '',
         visitor.phone ?? visitor.whatsapp ?? '',
@@ -771,7 +771,7 @@ export function ReportsPage() {
         blocks: recurring.map((item) => ({
           heading: `${item.visitor.name} — ${item.count} visitas`,
           lines: [
-            `Documento: ${item.visitor.document || item.visitor.cpf || '—'}`,
+            `Documento: ${item.visitor.document || item.visitor.cpf || item.visitor.passport || '—'}`,
             `Empresa: ${item.visitor.company || '—'}`,
             `E-mail: ${item.visitor.email || '—'}`,
             `Telefone: ${item.visitor.phone || item.visitor.whatsapp || '—'}`,
@@ -783,7 +783,7 @@ export function ReportsPage() {
         ['Nome', 'Documento', 'Empresa', 'E-mail', 'Telefone', 'Visitas'],
         ...recurring.map((item) => [
           item.visitor.name,
-          item.visitor.document || item.visitor.cpf || '',
+          item.visitor.document || item.visitor.cpf || item.visitor.passport || '',
           item.visitor.company ?? '',
           item.visitor.email ?? '',
           item.visitor.phone || item.visitor.whatsapp || '',

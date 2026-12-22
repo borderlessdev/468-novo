@@ -45,6 +45,9 @@ export type EmployeeCargo =
   | 'nact'
   | 'finan'
   | 'analista'
+  | 'analista_pleno'
+  | 'analista_senior'
+  | 'analista_master'
 
 /** Região dos analistas no organograma. */
 export type CargoRegion = 'ma_pa' | 'mg' | 'rs'
@@ -63,8 +66,15 @@ export interface Organization extends SoftDeletable {
    * `vale` = layout/branding do Programa de Visitas Vale.
    */
   dashboardVariant?: DashboardVariant
+  /** Módulos contratados. Ausente = Visitas e Eventos liberados. */
+  enabledModules?: OrganizationModules
   createdAt?: unknown
   updatedAt?: unknown
+}
+
+export interface OrganizationModules {
+  visits: boolean
+  events: boolean
 }
 
 export interface OrganizationMember {
@@ -110,6 +120,8 @@ export interface NotificationPreferences {
   visitSoon: boolean
   documentPending: boolean
   financeNfOverdue: boolean
+  financePayableReady: boolean
+  financePaid: boolean
   guestConfirmed: boolean
   guestRegistration: boolean
 }
@@ -310,6 +322,11 @@ export interface VisitorGift {
   name: string
   quantity?: number
   notes?: string
+  /** Visita/evento em que o brinde foi entregue. */
+  visitId?: string
+  visitTitle?: string
+  /** Data da entrega (YYYY-MM-DD). */
+  givenAt?: string
 }
 
 /** Perfil do formulário CRM/portal (VIP vs Comunidade). */
@@ -333,10 +350,12 @@ export interface VisitorFlightInfo {
 export interface Visitor extends SoftDeletable {
   id: string
   name: string
-  /** RG, passaporte ou documento principal de identificação. */
+  /** RG ou CPF (cadastros antigos podem ter o passaporte aqui). Pode ficar vazio se houver passaporte. */
   document: string
   /** CPF quando informado à parte do documento principal. */
   cpf?: string
+  /** Passaporte (estrangeiros). Pode ficar vazio se houver RG/CPF. */
+  passport?: string
   company?: string
   role?: string
   /** Centro de custos do visitante (uso interno do CRM). */
@@ -474,6 +493,9 @@ export interface FinanceItem extends SoftDeletable {
   nfReceived: boolean
   /** Pagamento da NF quitado (após recebimento do documento). */
   nfPaid?: boolean
+  /** Registro do pagamento feito em Contas a pagar. */
+  paidAt?: string
+  paidBy?: string
   nfDueDate?: string
   approvalStatus: FinanceApprovalStatus
   approvedBy?: string
@@ -561,6 +583,8 @@ export type NotificationType =
   | 'finance_nf_due'
   | 'finance_nf_overdue'
   | 'finance_approval'
+  | 'finance_payable_ready'
+  | 'finance_paid'
   | 'team_updated'
   | 'activity_soon'
   | 'activity_assigned'
@@ -729,6 +753,7 @@ export interface GuestVisitorDraft {
   name?: string
   document?: string
   cpf?: string
+  passport?: string
   company?: string
   role?: string
   costCenter?: string

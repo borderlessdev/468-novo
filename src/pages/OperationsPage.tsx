@@ -371,7 +371,7 @@ export function OperationsPage() {
                         title={row.label}
                         meta={`${row.visitTitle} · ${
                           row.kind === 'placeholder'
-                            ? 'arquivo do playbook'
+                            ? 'arquivo pendente'
                             : 'visita sem documentos'
                         }`}
                       />

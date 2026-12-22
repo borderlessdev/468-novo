@@ -22,6 +22,7 @@ import {
 } from '@/features/visitors/visitorProfileModel'
 import type { VisitorFormVariant } from '@/types'
 import { formatWeightKgInput } from '@/lib/utils'
+import { detectBrDocument, normalizeBrDocument } from '@/lib/brDocument'
 
 interface VisitorProfileFieldsProps {
   values: VisitorProfileFormValues
@@ -144,6 +145,7 @@ export function VisitorProfileFields({
   const companyRole = showCompanyRole(variant)
   const documentLabel =
     variant === 'comunidade' ? t('documentComunidade', locale) : t('document', locale)
+  const documentKind = detectBrDocument(values.document)
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -159,23 +161,42 @@ export function VisitorProfileFields({
       </div>
 
       <div className="space-y-2">
-        <Label>{documentLabel} *</Label>
+        <Label>{documentLabel}</Label>
         <Input
           value={values.document}
+          inputMode="text"
           onChange={(e) => onChange({ document: e.target.value })}
+          onBlur={() => {
+            const normalized = normalizeBrDocument(values.document)
+            if (normalized !== values.document) onChange({ document: normalized })
+          }}
         />
-        {errors?.document ? (
-          <p className="text-xs text-destructive">{errors.document}</p>
+        {documentKind !== 'empty' ? (
+          <p className="text-xs text-muted-foreground">
+            {documentKind === 'cpf'
+              ? t('documentDetectedCpf', locale)
+              : t('documentDetectedRg', locale)}
+          </p>
         ) : null}
       </div>
 
       <div className="space-y-2">
-        <Label>{t('cpf', locale)}</Label>
+        <Label>{t('passport', locale)}</Label>
         <Input
-          value={values.cpf}
-          onChange={(e) => onChange({ cpf: e.target.value })}
+          value={values.passport}
+          onChange={(e) => onChange({ passport: e.target.value })}
         />
       </div>
+
+      <p
+        className={
+          errors?.document
+            ? 'text-xs text-destructive sm:col-span-2'
+            : 'text-xs text-muted-foreground sm:col-span-2'
+        }
+      >
+        {errors?.document ?? t('documentHint', locale)}
+      </p>
 
       {companyRole ? (
         <>

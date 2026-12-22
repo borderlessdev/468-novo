@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   CalendarDays,
+  CalendarRange,
   Clock3,
   DollarSign,
   TrendingUp,
@@ -32,9 +33,16 @@ import { usesValeDashboard } from '@/lib/orgDashboard'
 import { sumContracted, sumRealized } from '@/lib/financeMetrics'
 import { visitsByMonth } from '@/lib/valeDashboardData'
 import { VALE_VPS, valeVpLabel } from '@/lib/valeVp'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { cn, formatCurrency, formatDate } from '@/lib/utils'
+import { useEnforcedExperienceKind, type ExperienceKindFilter } from '@/lib/orgModules'
+import { experienceNoun } from '@/lib/experienceNoun'
+import {
+  getClientDashboardSummary,
+  type ClientDashboardSummary,
+} from '@/services/clientDashboard'
 import {
   VISIT_EVENT_KINDS,
+  VISIT_EXPERIENCE_KINDS,
   visitEventKindLabel,
   visitEventLabel,
   visitOverlapsPeriod,
@@ -60,6 +68,8 @@ function visitorCreatedIso(visitor: Visitor): string | null {
   if (Number.isNaN(date.getTime())) return null
   return date.toISOString().slice(0, 10)
 }
+
+const DASHBOARD_KIND_KEY = 'dashboard-experience-kind'
 
 type KpiRecord = {
   id: string
@@ -110,6 +120,17 @@ export function DashboardPage() {
     resetCycle,
   } = useCyclePeriod({ notify: true })
   const canViewAllPendingTasks = isPlatformAdmin || isOrgAdmin || role === 'admin'
+  const [experienceKind, setExperienceKind] = useState<ExperienceKindFilter>(() =>
+    localStorage.getItem(DASHBOARD_KIND_KEY) === 'eventos' ? 'eventos' : 'visitas',
+  )
+  const orgModules = useEnforcedExperienceKind(experienceKind, setExperienceKind)
+  const changeExperienceKind = (kind: ExperienceKindFilter) => {
+    setExperienceKind(kind)
+    localStorage.setItem(DASHBOARD_KIND_KEY, kind)
+    setPreviewRecordIds(null)
+  }
+  const noun = experienceNoun(experienceKind)
+  const [clientSummary, setClientSummary] = useState<ClientDashboardSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [visits, setVisits] = useState<Visit[]>([])
   const [allPendingTasks, setAllPendingTasks] = useState<Task[]>([])
@@ -124,6 +145,21 @@ export function DashboardPage() {
     setLoading(true)
     try {
       const visitsData = await listVisits(activeOrgId, user.uid, isPlatformAdmin, role)
+      if (isClient) {
+        const tasksData = await listPendingTasks(
+          activeOrgId,
+          user.uid,
+          isPlatformAdmin,
+          role,
+          visitsData,
+          { assigneeFilter: 'all' },
+        ).catch(() => [] as Task[])
+        setVisits(visitsData)
+        setAllPendingTasks(tasksData)
+        setFinanceItems([])
+        setNewVisitorsInCycle(0)
+        return
+      }
       const assigneeFilter = canViewAllPendingTasks ? 'all' : 'me'
       const [tasksData, financeData, visitorsData] = await Promise.all([
         listPendingTasks(activeOrgId, user.uid, isPlatformAdmin, role, visitsData, {
@@ -153,27 +189,38 @@ export function DashboardPage() {
     activeOrgId,
     isPlatformAdmin,
     role,
+    isClient,
     canViewAllPendingTasks,
     range.startIso,
     range.endIso,
   ])
 
+  const kindVisits = useMemo(
+    () =>
+      visits.filter((visit) =>
+        experienceKind === 'eventos' ? visit.eventKind === 'evento' : visit.eventKind !== 'evento',
+      ),
+    [visits, experienceKind],
+  )
+  const kindVisitIds = useMemo(() => new Set(kindVisits.map((visit) => visit.id)), [kindVisits])
+
   const tasks = useMemo(() => {
     if (!user) return []
+    const ofKind = allPendingTasks.filter((task) => kindVisitIds.has(task.visitId))
     const scoped =
-      canViewAllPendingTasks && showAllPendingTasks
-        ? allPendingTasks
-        : allPendingTasks.filter((task) => task.assigneeId === user.uid)
+      isClient || (canViewAllPendingTasks && showAllPendingTasks)
+        ? ofKind
+        : ofKind.filter((task) => task.assigneeId === user.uid)
     return scoped.slice(0, 8)
-  }, [allPendingTasks, canViewAllPendingTasks, showAllPendingTasks, user])
+  }, [allPendingTasks, canViewAllPendingTasks, isClient, kindVisitIds, showAllPendingTasks, user])
 
   useEffect(() => {
     void load()
   }, [load])
 
   const cycleVisits = useMemo(() => {
-    return visits.filter((v) => visitOverlapsPeriod(v, range.startIso, range.endIso))
-  }, [visits, range.endIso, range.startIso])
+    return kindVisits.filter((v) => visitOverlapsPeriod(v, range.startIso, range.endIso))
+  }, [kindVisits, range.endIso, range.startIso])
 
   /** Realizadas = concluídas. A realizar = planejamento + em andamento. Canceladas fora. */
   const realizedVisits = useMemo(
@@ -197,17 +244,41 @@ export function DashboardPage() {
     return financeItems.filter((item) => ids.has(item.visitId))
   }, [cycleVisits, financeItems])
 
-  const cycleContractTotal = useMemo(
-    () => sumContracted(cycleFinanceItems),
-    [cycleFinanceItems],
-  )
-
-  /** Gasto do ciclo: realizado (pago / NF). Fallback visual: contratado se ainda sem realizado. */
-  const cycleSpend = useMemo(() => sumRealized(cycleFinanceItems), [cycleFinanceItems])
-
   const visitorSourceVisits = isValeDash ? operationalCycleVisits : cycleVisits
 
   useEffect(() => {
+    if (!isClient || !activeOrgId) return
+    let cancelled = false
+    const ids = visitorSourceVisits.map((visit) => visit.id)
+    void getClientDashboardSummary(activeOrgId, ids)
+      .then((summary) => {
+        if (!cancelled) setClientSummary(summary)
+      })
+      .catch((error) => {
+        console.error(error)
+        if (!cancelled) setClientSummary(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isClient, activeOrgId, visitorSourceVisits])
+
+  const cycleContractTotal = useMemo(
+    () => (isClient ? (clientSummary?.contractTotal ?? 0) : sumContracted(cycleFinanceItems)),
+    [isClient, clientSummary, cycleFinanceItems],
+  )
+
+  /** Gasto do ciclo: realizado (pago / NF). Fallback visual: contratado se ainda sem realizado. */
+  const cycleSpend = useMemo(
+    () => (isClient ? (clientSummary?.spendTotal ?? 0) : sumRealized(cycleFinanceItems)),
+    [isClient, clientSummary, cycleFinanceItems],
+  )
+
+  useEffect(() => {
+    if (isClient) {
+      setVisitorCount(clientSummary?.visitorCount ?? 0)
+      return
+    }
     if (!user || visitorSourceVisits.length === 0) {
       setVisitorCount(0)
       return
@@ -231,7 +302,7 @@ export function DashboardPage() {
     return () => {
       cancelled = true
     }
-  }, [visitorSourceVisits, user, isPlatformAdmin])
+  }, [visitorSourceVisits, user, isPlatformAdmin, isClient, clientSummary])
 
   const planningVisits = cycleVisits.filter((v) => v.status === 'planejamento')
   const ongoingVisits = cycleVisits.filter((v) => v.status === 'em_andamento')
@@ -322,31 +393,61 @@ export function DashboardPage() {
       }
 
   // Mesmos cards para todas as organizações (no Vale ficam abaixo do painel de gráficos).
+  const isEventsDash = experienceKind === 'eventos'
   const kpis = [
     {
-      label: isValeDash ? 'Total de visitas do ciclo' : 'Experiências do ciclo',
+      label: `Total de ${noun.many} do ciclo`,
       value: String(cycleVisits.length),
       records: toKpiRecords(cycleVisits),
-      hint: `Todas as experiências · ciclo ${cycleLabel}`,
+      hint: `Tod${isEventsDash ? 'os os' : 'as as'} ${noun.many} · ciclo ${cycleLabel}`,
       icon: CalendarDays,
       tone: 'bg-brand/15 text-brand-foreground dark:text-brand',
     },
-    ...VISIT_EVENT_KINDS.map((kind) => ({
-      label: visitEventKindLabel(kind),
-      value: String(eventKindCounts[kind].length),
-      records: toKpiRecords(eventKindCounts[kind]),
-      hint: `Tipo de experiência · ciclo ${cycleLabel}`,
-      icon: CalendarDays,
-      tone: eventKindTone[kind],
-    })),
     {
-      label: 'VIP comerciais',
-      value: String(vipCommercialVisits.length),
-      records: toKpiRecords(vipCommercialVisits),
-      hint: `Subtipo Comercial · ciclo ${cycleLabel}`,
-      icon: TrendingUp,
-      tone: 'bg-orange-500/10 text-orange-700 dark:text-orange-400',
+      label: `${noun.Many} ${noun.Realized.toLowerCase()}`,
+      value: String(realizedVisits.length),
+      records: toKpiRecords(realizedVisits),
+      hint: `Concluíd${isEventsDash ? 'os' : 'as'} · ciclo ${cycleLabel}`,
+      icon: CalendarDays,
+      tone: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
     },
+    ...(isEventsDash
+      ? [
+          {
+            label: 'Eventos internos',
+            value: String(cycleVisits.filter((v) => v.eventScope === 'interno').length),
+            records: toKpiRecords(cycleVisits.filter((v) => v.eventScope === 'interno')),
+            hint: `Escopo interno · ciclo ${cycleLabel}`,
+            icon: CalendarDays,
+            tone: eventKindTone.evento,
+          },
+          {
+            label: 'Eventos externos',
+            value: String(cycleVisits.filter((v) => v.eventScope === 'externo').length),
+            records: toKpiRecords(cycleVisits.filter((v) => v.eventScope === 'externo')),
+            hint: `Escopo externo · ciclo ${cycleLabel}`,
+            icon: CalendarDays,
+            tone: 'bg-orange-500/10 text-orange-700 dark:text-orange-400',
+          },
+        ]
+      : [
+          ...VISIT_EXPERIENCE_KINDS.map((kind) => ({
+            label: visitEventKindLabel(kind),
+            value: String(eventKindCounts[kind].length),
+            records: toKpiRecords(eventKindCounts[kind]),
+            hint: `Tipo de experiência · ciclo ${cycleLabel}`,
+            icon: CalendarDays,
+            tone: eventKindTone[kind],
+          })),
+          {
+            label: 'VIP comerciais',
+            value: String(vipCommercialVisits.length),
+            records: toKpiRecords(vipCommercialVisits),
+            hint: `Subtipo Comercial · ciclo ${cycleLabel}`,
+            icon: TrendingUp,
+            tone: 'bg-orange-500/10 text-orange-700 dark:text-orange-400',
+          },
+        ]),
     {
       label: 'Em planejamento',
       value: String(planningVisits.length),
@@ -364,28 +465,28 @@ export function DashboardPage() {
     {
       label: 'Total de visitantes',
       value: String(visitorCount),
-      hint: `Vinculados às visitas do ciclo ${cycleLabel}`,
+      hint: `Vinculados ${isEventsDash ? 'aos eventos' : 'às visitas'} do ciclo ${cycleLabel}`,
       icon: Users,
       tone: 'bg-violet-500/10 text-violet-700 dark:text-violet-400',
-    },
-    {
-      label: 'Novos no CRM',
-      value: String(newVisitorsInCycle),
-      hint: `Cadastrados no ciclo ${cycleLabel}`,
-      icon: Users,
-      tone: 'bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-400',
     },
     ...(!isClient
       ? [
           {
-            label: isValeDash ? 'Total de gastos do ciclo' : 'Gastos do ciclo',
-            value: formatCurrency(cycleSpend),
-            hint: `Ciclo ${cycleLabel}`,
-            icon: DollarSign,
-            tone: 'bg-brand/15 text-brand-foreground dark:text-brand',
+            label: 'Novos no CRM',
+            value: String(newVisitorsInCycle),
+            hint: `Cadastrados no ciclo ${cycleLabel}`,
+            icon: Users,
+            tone: 'bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-400',
           },
         ]
       : []),
+    {
+      label: isValeDash ? 'Total de gastos do ciclo' : 'Gastos do ciclo',
+      value: formatCurrency(cycleSpend),
+      hint: `Ciclo ${cycleLabel}`,
+      icon: DollarSign,
+      tone: 'bg-brand/15 text-brand-foreground dark:text-brand',
+    },
   ]
 
 
@@ -396,7 +497,7 @@ export function DashboardPage() {
   /** Filtra a lista "Visitas do ciclo" (clique em gráficos/KPIs do dashboard Vale) e rola até ela. */
   const showVisits = useCallback((items: Visit[]) => {
     if (items.length === 0) {
-      toast.info('Nenhuma visita nesta seleção')
+      toast.info(`${noun.none} nesta seleção`)
       return
     }
     const sorted = [...items].sort((a, b) => a.startDate.localeCompare(b.startDate))
@@ -406,7 +507,7 @@ export function DashboardPage() {
         .getElementById('dashboard-visit-list')
         ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }, 50)
-  }, [])
+  }, [noun])
 
   const cycleActions = (
     <CyclePeriodFields
@@ -420,9 +521,42 @@ export function DashboardPage() {
     />
   )
 
+  const kindTabs = orgModules.both ? (
+    <div
+      className="inline-flex w-fit items-center gap-1 rounded-lg border bg-card p-1"
+      role="tablist"
+      aria-label="Tipo de experiência do dashboard"
+    >
+      <Button
+        type="button"
+        role="tab"
+        size="sm"
+        variant={experienceKind === 'visitas' ? 'secondary' : 'ghost'}
+        className={cn('h-8 gap-2', experienceKind === 'visitas' && 'shadow-sm')}
+        aria-selected={experienceKind === 'visitas'}
+        onClick={() => changeExperienceKind('visitas')}
+      >
+        <MapPin className="h-4 w-4" />
+        Visitas
+      </Button>
+      <Button
+        type="button"
+        role="tab"
+        size="sm"
+        variant={experienceKind === 'eventos' ? 'secondary' : 'ghost'}
+        className={cn('h-8 gap-2', experienceKind === 'eventos' && 'shadow-sm')}
+        aria-selected={experienceKind === 'eventos'}
+        onClick={() => changeExperienceKind('eventos')}
+      >
+        <CalendarRange className="h-4 w-4" />
+        Eventos
+      </Button>
+    </div>
+  ) : null
+
   const kpiCards = loading ? (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {Array.from({ length: isClient ? 9 : 10 }).map((_, i) => (
+      {Array.from({ length: 8 }).map((_, i) => (
         <Skeleton key={i} className="h-28 w-full rounded-xl" />
       ))}
     </div>
@@ -465,16 +599,14 @@ export function DashboardPage() {
           <SectionCardHeader
             title={
               previewRecordIds
-                ? 'Eventos selecionados'
-                : isValeDash
-                  ? 'Visitas do ciclo'
-                  : 'Experiências do ciclo'
+                ? `${noun.Many} selecionad${isEventsDash ? 'os' : 'as'}`
+                : `${noun.Many} do ciclo`
             }
             icon={MapPin}
             count={loading ? undefined : displayedVisits.length}
             action={
               <div className="flex items-center gap-3">
-                {isValeDash && previewRecordIds ? (
+                {previewRecordIds ? (
                   <button
                     type="button"
                     onClick={() => setPreviewRecordIds(null)}
@@ -483,12 +615,14 @@ export function DashboardPage() {
                     Limpar filtro
                   </button>
                 ) : null}
-                <Link
-                  to={periodHref}
-                  className="text-xs font-medium text-primary underline-offset-4 hover:underline"
-                >
-                  Ver todos
-                </Link>
+                {!isClient ? (
+                  <Link
+                    to={periodHref}
+                    className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    Ver todos
+                  </Link>
+                ) : null}
               </div>
             }
           />
@@ -501,21 +635,23 @@ export function DashboardPage() {
               <EmptyState
                 compact
                 icon={MapPin}
-                title="Nenhum evento no ciclo"
+                title={`${noun.none} no ciclo`}
                 description={
-                  visits.length > 0
+                  kindVisits.length > 0
                     ? 'Há experiências fora deste período. Amplie o ciclo para vê-las.'
-                    : 'Ajuste o período do ciclo ou cadastre uma nova experiência.'
+                    : isClient
+                      ? 'Ajuste o período do ciclo.'
+                      : 'Ajuste o período do ciclo ou cadastre uma nova experiência.'
                 }
                 action={
-                  visits.length > 0 ? (
+                  kindVisits.length > 0 ? (
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       onClick={() => {
-                        const starts = visits.map((visit) => visit.startDate).filter(Boolean)
-                        const ends = visits.map((visit) => visit.endDate || visit.startDate).filter(Boolean)
+                        const starts = kindVisits.map((visit) => visit.startDate).filter(Boolean)
+                        const ends = kindVisits.map((visit) => visit.endDate || visit.startDate).filter(Boolean)
                         if (starts.length === 0) return
                         setCycleRange(
                           starts.reduce((min, value) => (value < min ? value : min)),
@@ -532,7 +668,7 @@ export function DashboardPage() {
               displayedVisits.map((visit) => (
                 <ListRowLink
                   key={visit.id}
-                  to={`/experiencias/${visit.id}`}
+                  to={isClient ? `/planejamento?visita=${visit.id}` : `/experiencias/${visit.id}`}
                   title={visit.title}
                   meta={`${visitEventLabel(visit)} · ${formatDate(visit.startDate)}${visit.city ? ` · ${visit.city}` : ''}`}
                   trailing={
@@ -631,7 +767,7 @@ export function DashboardPage() {
               Dashboard
             </h1>
             <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              Visão geral das visitas e do contrato
+              Visão geral {isEventsDash ? 'dos eventos' : 'das visitas'} e do contrato
             </p>
           </div>
           <ValeCycleSelect
@@ -644,6 +780,8 @@ export function DashboardPage() {
           />
         </div>
 
+        {kindTabs}
+
         {loading ? (
           <div className="space-y-5">
             <Skeleton className="h-[26rem] w-full rounded-2xl" />
@@ -652,6 +790,7 @@ export function DashboardPage() {
         ) : (
           <>
             <ValeCostOverviewPanel
+              noun={noun}
               stats={{
                 totalVisits: operationalCycleVisits.length,
                 realizedVisits: realizedVisits.length,
@@ -674,6 +813,7 @@ export function DashboardPage() {
             />
 
             <ValeBreakdownCards
+              noun={noun}
               stateRows={visitsByState.map((row) => ({
                 key: row.label,
                 label: row.label,
@@ -700,11 +840,9 @@ export function DashboardPage() {
               }
             />
 
-            {!isClient ? (
-              <ValeFinancePanel
-                stats={{ contractTotal: cycleContractTotal, spendTotal: cycleSpend }}
-              />
-            ) : null}
+            <ValeFinancePanel
+              stats={{ contractTotal: cycleContractTotal, spendTotal: cycleSpend }}
+            />
 
             {kpiCards}
           </>
@@ -723,12 +861,13 @@ export function DashboardPage() {
             Dashboard
           </h1>
           <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-            Visão geral das operações · Ciclo {cycleLabel}
+            Visão geral {isEventsDash ? 'dos eventos' : 'das visitas'} · Ciclo {cycleLabel}
           </p>
         </div>
         {cycleActions}
       </div>
 
+      {kindTabs}
       {kpiCards}
       {eventsAndTasks}
     </div>

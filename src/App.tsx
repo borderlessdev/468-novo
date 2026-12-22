@@ -62,8 +62,8 @@ const NotificationsPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 )
-const PlaybooksPage = lazy(() =>
-  import('@/pages/PlaybooksPage').then((m) => ({ default: m.PlaybooksPage })),
+const PayablesPage = lazy(() =>
+  import('@/pages/PayablesPage').then((m) => ({ default: m.PayablesPage })),
 )
 const ProfilePage = lazy(() => import('@/pages/ProfilePage'))
 const TrashPage = lazy(() =>
@@ -175,6 +175,7 @@ export default function App() {
               <Route path="/planejamento" element={<PlanningPage />} />
               <Route path="/orcamento" element={<BudgetPage />} />
               <Route path="/financeiro" element={<FinancePage />} />
+              <Route path="/contas-a-pagar" element={<PayablesPage />} />
               <Route path="/receitas" element={<RevenuePage />} />
               <Route path="/funcionarios" element={<UsersPage />} />
               <Route path="/clientes" element={<ClientsPage />} />
@@ -182,7 +183,7 @@ export default function App() {
               <Route path="/usuarios" element={<Navigate to="/funcionarios" replace />} />
               <Route path="/relatorios" element={<ReportsPage />} />
               <Route path="/configuracoes" element={<SettingsPage />} />
-              <Route path="/configuracoes/playbooks" element={<PlaybooksPage />} />
+              <Route path="/configuracoes/playbooks" element={<Navigate to="/" replace />} />
               <Route path="/configuracoes/notificacoes" element={<NotificationsPage />} />
               <Route path="/configuracoes/emails" element={<EmailLogsPage />} />
               <Route path="/perfil" element={<ProfilePage />} />

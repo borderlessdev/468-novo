@@ -44,6 +44,8 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
+import { resolveOrgModules } from '@/lib/orgModules'
 import { AppSelect } from '@/components/shared/AppSelect'
 import { useAuth } from '@/contexts/AuthContext'
 import { useOrg } from '@/contexts/OrgContext'
@@ -61,6 +63,7 @@ import { listUsers, updateUserProfile } from '@/services/users'
 import {
   cancelInvite,
   createInvite,
+  excludeInvitesOfMembers,
   listInvitesByOrg,
   subscribePendingInvitesByOrg,
 } from '@/services/invites'
@@ -247,6 +250,8 @@ export function OrganizationDetailPage() {
   const [name, setName] = useState('')
   const [maxUsers, setMaxUsers] = useState('10')
   const [status, setStatus] = useState<OrganizationStatus>('active')
+  const [moduleVisits, setModuleVisits] = useState(true)
+  const [moduleEvents, setModuleEvents] = useState(true)
 
   const [adminEmail, setAdminEmail] = useState('')
   const [invitingAdmin, setInvitingAdmin] = useState(false)
@@ -304,6 +309,9 @@ export function OrganizationDetailPage() {
       setName(organization.name)
       setMaxUsers(String(organization.maxUsers))
       setStatus(organization.status)
+      const modules = resolveOrgModules(organization)
+      setModuleVisits(modules.visits)
+      setModuleEvents(modules.events)
 
       try {
         setOrgOptions(await listOrganizations())
@@ -446,12 +454,16 @@ export function OrganizationDetailPage() {
   const roleBarOption = useMemo(() => buildRoleBarOption(roleCounts), [roleCounts])
   const roleBarChartHeight = Math.max(96, (roleCounts.length || 1) * 32 + 16)
 
+  const visiblePendingInvites = useMemo(
+    () => excludeInvitesOfMembers(pendingInvites, members),
+    [members, pendingInvites],
+  )
   const accessRows = useMemo(
     () => [
       ...members.map((member) => ({ kind: 'member' as const, member })),
-      ...pendingInvites.map((invite) => ({ kind: 'invite' as const, invite })),
+      ...visiblePendingInvites.map((invite) => ({ kind: 'invite' as const, invite })),
     ],
-    [members, pendingInvites],
+    [members, visiblePendingInvites],
   )
   const membersTotalPages = Math.max(1, Math.ceil(accessRows.length / MEMBERS_PAGE_SIZE))
   const membersPageSafe = Math.min(membersPage, membersTotalPages - 1)
@@ -485,16 +497,22 @@ export function OrganizationDetailPage() {
       toast.error(`O limite não pode ser menor que os ${used} acessos já utilizados`)
       return
     }
+    if (!moduleVisits && !moduleEvents) {
+      toast.error('Mantenha ao menos um módulo ativo (Visitas ou Eventos)')
+      return
+    }
     setSaving(true)
     try {
       await updateOrganization(orgId, {
         name: name.trim(),
         maxUsers: parsedMax,
         status,
+        enabledModules: { visits: moduleVisits, events: moduleEvents },
       })
       toast.success('Pasta atualizada')
       setEditingDados(false)
       await load()
+      if (orgId === activeOrgId) await refreshOrg()
     } catch (error) {
       console.error(error)
       toast.error('Não foi possível salvar')
@@ -875,6 +893,32 @@ export function OrganizationDetailPage() {
                 ]}
               />
             </div>
+            <div className="space-y-2 sm:col-span-2">
+              <div>
+                <Label>Módulos contratados</Label>
+                <p className="text-xs text-muted-foreground">
+                  O módulo desligado some do menu e dos filtros desta pasta.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <label className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
+                  <Switch
+                    checked={moduleVisits}
+                    disabled={!editingDados}
+                    onCheckedChange={setModuleVisits}
+                  />
+                  Visitas
+                </label>
+                <label className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
+                  <Switch
+                    checked={moduleEvents}
+                    disabled={!editingDados}
+                    onCheckedChange={setModuleEvents}
+                  />
+                  Eventos
+                </label>
+              </div>
+            </div>
           </CardContent>
         </Card>
         </div>
@@ -976,7 +1020,7 @@ export function OrganizationDetailPage() {
                   <CardTitle className="text-base">Membros com acesso</CardTitle>
                   <Badge variant="secondary" className="gap-1">
                     <Users className="h-3.5 w-3.5" />
-                    {members.length + pendingInvites.length}
+                    {members.length + visiblePendingInvites.length}
                   </Badge>
                   <Popover>
                     <PopoverTrigger asChild>

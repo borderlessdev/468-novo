@@ -16,7 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { CargoSelectItems } from '@/features/users/CargoSelectItems'
-import { CARGO_REGION_OPTIONS, formatMemberCargo } from '@/lib/cargo'
+import { CARGO_REGION_OPTIONS, formatMemberCargo, isAnalystCargo } from '@/lib/cargo'
 import { changeEmployeeCargo } from '@/services/employeeCargo'
 import type { CargoRegion, EmployeeCargo } from '@/types'
 
@@ -54,19 +54,19 @@ export function ChangeCargoControl({
   const dirty =
     cargo !== '' &&
     (cargo !== (currentCargo ?? '') ||
-      (cargo === 'analista'
+      (isAnalystCargo(cargo)
         ? region !== (currentRegion ?? '')
         : Boolean(currentRegion)))
 
   const nextLabel = formatMemberCargo(
     cargo || undefined,
-    cargo === 'analista' ? (region as CargoRegion) || undefined : undefined,
+    isAnalystCargo(cargo) ? (region as CargoRegion) || undefined : undefined,
   )
   const currentLabel = formatMemberCargo(currentCargo, currentRegion)
 
   const confirmChange = async () => {
     if (!cargo) return
-    if (cargo === 'analista' && !region) {
+    if (isAnalystCargo(cargo) && !region) {
       toast.error('Selecione a região do analista.')
       return
     }
@@ -76,12 +76,12 @@ export function ChangeCargoControl({
         orgId,
         uid,
         cargo,
-        cargoRegion: cargo === 'analista' ? (region as CargoRegion) : null,
+        cargoRegion: isAnalystCargo(cargo) ? (region as CargoRegion) : null,
       })
       toast.success(
         `Cargo de ${name} atualizado para ${formatMemberCargo(
           cargo,
-          cargo === 'analista' ? (region as CargoRegion) : null,
+          isAnalystCargo(cargo) ? (region as CargoRegion) : null,
         )}.`,
       )
       onOpenChange(false)
@@ -113,7 +113,7 @@ export function ChangeCargoControl({
             value={cargo || undefined}
             onValueChange={(value) => {
               setCargo(value as EmployeeCargo)
-              if (value !== 'analista') setRegion('')
+              if (!isAnalystCargo(value)) setRegion('')
             }}
             disabled={saving}
           >
@@ -124,7 +124,7 @@ export function ChangeCargoControl({
               <CargoSelectItems />
             </SelectContent>
           </Select>
-          {cargo === 'analista' ? (
+          {isAnalystCargo(cargo) ? (
             <AppSelect
               value={region || undefined}
               onValueChange={(value) => setRegion(value as CargoRegion)}
@@ -154,7 +154,7 @@ export function ChangeCargoControl({
             </Button>
             <Button
               type="button"
-              disabled={saving || !dirty || (cargo === 'analista' && !region)}
+              disabled={saving || !dirty || (isAnalystCargo(cargo) && !region)}
               onClick={() => void confirmChange()}
             >
               {saving ? 'Salvando...' : 'Confirmar'}

@@ -84,6 +84,7 @@ import {
   formatDate,
   parseCurrencyInput,
 } from '@/lib/utils'
+import { useEnforcedExperienceKind } from '@/lib/orgModules'
 import { listVisits } from '@/services/visits'
 import { writeActivityLog } from '@/services/activityLogs'
 import {
@@ -498,6 +499,7 @@ export function FinancePage() {
   const [experienceKind, setExperienceKind] = useState<ExperienceKindFilter>(() =>
     localStorage.getItem(FINANCE_KIND_KEY) === 'eventos' ? 'eventos' : 'visitas',
   )
+  const orgModules = useEnforcedExperienceKind(experienceKind, setExperienceKind)
   const lastByKindRef = useRef<Record<ExperienceKindFilter, string>>({
     visitas: readFinanceLastSelected('visitas'),
     eventos: readFinanceLastSelected('eventos'),
@@ -581,6 +583,33 @@ export function FinancePage() {
 
   const watchedServiceType = form.watch('serviceType')
   const formIsTaxable = watchedServiceType === 'despesa_tributavel'
+
+  const lowestBudgetInput = (): string => {
+    const values = (['budget1', 'budget2', 'budget3'] as const)
+      .map((field) => parseCurrencyInput(form.getValues(field)))
+      .filter((v): v is number => v != null && v > 0)
+    return values.length ? formatCurrencyNumber(Math.min(...values)) : ''
+  }
+
+  /** Realizado acompanha o serviço até ser editado manualmente. */
+  const setServiceValueSynced = (next: string) => {
+    const prevService = form.getValues('serviceValue')
+    const actual = form.getValues('actualValue')
+    form.setValue('serviceValue', next, { shouldDirty: true })
+    if (!actual || actual === prevService) {
+      form.setValue('actualValue', next, { shouldDirty: true })
+    }
+  }
+
+  /** Serviço acompanha o menor orçamento até ser editado manualmente. */
+  const handleBudgetInput = (field: 'budget1' | 'budget2' | 'budget3', raw: string) => {
+    const prevLowest = lowestBudgetInput()
+    form.setValue(field, formatCurrencyInput(raw), { shouldDirty: true })
+    const service = form.getValues('serviceValue')
+    if (!service || service === prevLowest) {
+      setServiceValueSynced(lowestBudgetInput())
+    }
+  }
 
   useEffect(() => {
     if (!user || !activeOrgId) return
@@ -1022,6 +1051,7 @@ export function FinancePage() {
         className="mb-4 inline-flex w-fit items-center gap-1 rounded-lg border bg-card p-1"
         role="tablist"
         aria-label="Tipo de experiência"
+        hidden={!orgModules.both}
       >
         <Button
           type="button"
@@ -1562,11 +1592,7 @@ export function FinancePage() {
                     inputMode="decimal"
                     placeholder="0,00"
                     value={form.watch('budget1')}
-                    onChange={(e) => {
-                      form.setValue('budget1', formatCurrencyInput(e.target.value), {
-                        shouldDirty: true,
-                      })
-                    }}
+                    onChange={(e) => handleBudgetInput('budget1', e.target.value)}
                   />
                 </div>
                 <div className="space-y-2">
@@ -1575,11 +1601,7 @@ export function FinancePage() {
                     inputMode="decimal"
                     placeholder="0,00"
                     value={form.watch('budget2')}
-                    onChange={(e) => {
-                      form.setValue('budget2', formatCurrencyInput(e.target.value), {
-                        shouldDirty: true,
-                      })
-                    }}
+                    onChange={(e) => handleBudgetInput('budget2', e.target.value)}
                   />
                 </div>
                 <div className="space-y-2">
@@ -1588,11 +1610,7 @@ export function FinancePage() {
                     inputMode="decimal"
                     placeholder="0,00"
                     value={form.watch('budget3')}
-                    onChange={(e) => {
-                      form.setValue('budget3', formatCurrencyInput(e.target.value), {
-                        shouldDirty: true,
-                      })
-                    }}
+                    onChange={(e) => handleBudgetInput('budget3', e.target.value)}
                   />
                 </div>
               </div>
@@ -1603,12 +1621,13 @@ export function FinancePage() {
                 inputMode="decimal"
                 placeholder="0,00"
                 value={form.watch('serviceValue')}
-                onChange={(e) => {
-                  form.setValue('serviceValue', formatCurrencyInput(e.target.value), {
-                    shouldDirty: true,
-                  })
-                }}
+                onChange={(e) => setServiceValueSynced(formatCurrencyInput(e.target.value))}
               />
+              {!formIsTaxable ? (
+                <p className="text-xs text-muted-foreground">
+                  Preenchido com o menor orçamento; pode ser ajustado.
+                </p>
+              ) : null}
             </div>
             <div className="space-y-2">
               <Label>Valor realizado / pago</Label>
@@ -1622,6 +1641,9 @@ export function FinancePage() {
                   })
                 }}
               />
+              <p className="text-xs text-muted-foreground">
+                Igual ao valor do serviço até ser editado.
+              </p>
             </div>
             <div className="space-y-2">
               <Label>Empresa vencedora</Label>

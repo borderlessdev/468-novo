@@ -77,6 +77,7 @@ export const CLIENT_NAV_GROUPS = [
   {
     label: 'Menu',
     items: [
+      { to: '/', label: 'Dashboard', icon: 'LayoutDashboard' },
       { to: '/orcamento', label: 'Orçamento', icon: 'Receipt' },
       { to: '/planejamento', label: 'Planejamento', icon: 'ListTodo' },
     ],
@@ -105,6 +106,7 @@ export const NAV_GROUPS = [
     items: [
       { to: '/orcamento', label: 'Orçamento', icon: 'Receipt' },
       { to: '/financeiro', label: 'Financeiro', icon: 'DollarSign' },
+      { to: '/contas-a-pagar', label: 'Contas a pagar', icon: 'Banknote' },
       { to: '/receitas', label: 'Receitas', icon: 'Wallet' },
     ],
   },
@@ -112,7 +114,6 @@ export const NAV_GROUPS = [
     label: 'Sistema',
     items: [
       { to: '/relatorios', label: 'Relatórios', icon: 'BarChart3' },
-      { to: '/configuracoes/playbooks', label: 'Playbooks', icon: 'BookOpen' },
       { to: '/assistente', label: 'Assistente', icon: 'CircleHelp' },
     ],
   },

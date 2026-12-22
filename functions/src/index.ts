@@ -642,4 +642,6 @@ export {
   ensureClientVisitLinks,
 } from './budget'
 export { dispatchNotificationEmail, sendVisitSummaryEmail } from './notificationEmail'
+export { getClientDashboardSummary } from './clientDashboard'
+export { markFinanceItemPaid, onFinanceItemPayableUpdated } from './payables'
 export { sendDailyOperationalReminders } from './scheduledReminders'

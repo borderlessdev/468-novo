@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import {
+  Banknote,
   BarChart3,
   BookOpen,
   Building2,
@@ -35,6 +36,7 @@ const icons = {
   Users,
   ListTodo,
   DollarSign,
+  Banknote,
   Receipt,
   Wallet,
   BarChart3,

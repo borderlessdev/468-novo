@@ -17,6 +17,8 @@ export interface NotificationPreferences {
   visitSoon: boolean
   documentPending: boolean
   financeNfOverdue: boolean
+  financePayableReady: boolean
+  financePaid: boolean
   guestConfirmed: boolean
   guestRegistration: boolean
 }
@@ -38,6 +40,8 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   visitSoon: true,
   documentPending: true,
   financeNfOverdue: true,
+  financePayableReady: true,
+  financePaid: true,
   guestConfirmed: true,
   guestRegistration: true,
 }
@@ -143,6 +147,18 @@ export const NOTIFICATION_PREFERENCE_ITEMS: {
     description: 'Itens aprovados, recusados ou revisados no orçamento',
   },
   {
+    key: 'financePayableReady',
+    group: 'Financeiro',
+    label: 'Conta pronta para pagar',
+    description: 'NF e documentação completas em Contas a pagar',
+  },
+  {
+    key: 'financePaid',
+    group: 'Financeiro',
+    label: 'Pagamento realizado',
+    description: 'Conta de um orçamento seu foi marcada como paga',
+  },
+  {
     key: 'guestConfirmed',
     group: 'Portal',
     label: 'Confirmação de presença',
@@ -162,6 +178,8 @@ const TYPE_TO_PREFERENCE: Record<NotificationType, keyof NotificationPreferences
   finance_nf_due: 'financeNfDue',
   finance_nf_overdue: 'financeNfOverdue',
   finance_approval: 'financeApproval',
+  finance_payable_ready: 'financePayableReady',
+  finance_paid: 'financePaid',
   visit_status_changed: 'visitStatusChanged',
   visit_created: 'visitCreated',
   visit_soon: 'visitSoon',

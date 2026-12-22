@@ -212,9 +212,9 @@ export function canEditVisitAnyModule(
   return visit.teamMemberIds.includes(uid)
 }
 
-/** Entrada do cliente após o login. As telas reais entram nestas rotas depois. */
+/** Entrada do cliente após o login: dashboard com os resumos das visitas vinculadas. */
 export function clientHomePath(): string {
-  return '/orcamento'
+  return '/'
 }
 
 /** Destino pós-convite do cliente: orçamento da visita (+ planejamento via nav). */
@@ -225,7 +225,7 @@ export function clientPostInvitePath(visitId?: string | null): string {
 }
 
 export function clientNavPaths(): string[] {
-  return ['/orcamento', '/planejamento', '/perfil']
+  return ['/', '/orcamento', '/planejamento', '/perfil']
 }
 
 const MODULE_PATH_PREFIX: { prefix: string; key: keyof ModulePermissions }[] = [
@@ -233,6 +233,7 @@ const MODULE_PATH_PREFIX: { prefix: string; key: keyof ModulePermissions }[] = [
   { prefix: '/planejamento', key: 'planning' },
   { prefix: '/orcamento', key: 'finance' },
   { prefix: '/financeiro', key: 'finance' },
+  { prefix: '/contas-a-pagar', key: 'finance' },
   { prefix: '/receitas', key: 'revenue' },
   { prefix: '/relatorios', key: 'reports' },
 ]
@@ -306,6 +307,7 @@ export function isNavAllowed(
   }
   if (isAdmin) return true
   if (role === 'client') {
+    if (path === '/') return true
     if (path === '/orcamento' || path.startsWith('/orcamento/')) return true
     if (path === '/planejamento' || path.startsWith('/planejamento/')) return true
     if (path === '/perfil') return true

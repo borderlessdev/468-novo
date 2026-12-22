@@ -38,10 +38,12 @@ import {
   visitorToProfileForm,
   type VisitorProfileFormValues,
 } from '@/features/visitors/visitorProfileModel'
+import { describeGift, describeGifts, findSameGift } from '@/features/visitors/giftHistory'
 import { usesValeDashboard } from '@/lib/orgDashboard'
-import { parseVisitorWorkbook } from '@/lib/visitorImport'
+import { parseVisitorWorkbook, visitorIdentityKey } from '@/lib/visitorImport'
 import { visitorSchema, parseOptionalNumber } from '@/lib/validations'
 import { cn, formatDateTime, formatWeightKgNumber } from '@/lib/utils'
+import { useEnforcedExperienceKind } from '@/lib/orgModules'
 import { createVisitor, deleteVisitor, listVisitors, updateVisitor } from '@/services/visitors'
 import {
   linkVisitorToVisit,
@@ -53,6 +55,13 @@ import type { Visit, VisitVisitor, Visitor, VisitorFormVariant } from '@/types'
 import { Badge } from '@/components/ui/badge'
 
 type ViewMode = 'table' | 'cards' | 'company'
+type GiftRow = {
+  name: string
+  quantity: string
+  notes: string
+  visitId: string
+  givenAt: string
+}
 type ExperienceKind = 'visitas' | 'eventos'
 
 const CRM_LAST_VISIT_KEY = 'crm-last-visita-id'
@@ -90,6 +99,7 @@ export function VisitorsPage() {
     const saved = localStorage.getItem('crm-experience-kind')
     return saved === 'eventos' ? 'eventos' : 'visitas'
   })
+  const orgModules = useEnforcedExperienceKind(experienceKind, setExperienceKind)
   const [visitFilter, setVisitFilter] = useState<string>(() => {
     const kind =
       localStorage.getItem('crm-experience-kind') === 'eventos' ? 'eventos' : 'visitas'
@@ -109,7 +119,7 @@ export function VisitorsPage() {
   const [editing, setEditing] = useState<Visitor | null>(null)
   const [visitHistory, setVisitHistory] = useState<{ id: string; title: string }[]>([])
   const [saving, setSaving] = useState(false)
-  const [gifts, setGifts] = useState<{ name: string; quantity: string; notes: string }[]>([])
+  const [gifts, setGifts] = useState<GiftRow[]>([])
   const [profile, setProfile] = useState<VisitorProfileFormValues>(EMPTY_VISITOR_PROFILE)
   const [formVariant, setFormVariant] = useState<VisitorFormVariant>('vip')
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<'name' | 'document', string>>>({})
@@ -256,12 +266,14 @@ export function VisitorsPage() {
         return
       }
       const existingByDocument = new Map(
-        visitors.map((item) => [item.document.trim().toLowerCase(), item]),
+        visitors
+          .map((item) => [visitorIdentityKey(item), item] as const)
+          .filter(([key]) => key),
       )
       let created = 0
       let skipped = 0
       for (const row of rows) {
-        const key = row.document.trim().toLowerCase()
+        const key = visitorIdentityKey(row)
         if (existingByDocument.has(key)) {
           skipped += 1
           continue
@@ -309,6 +321,8 @@ export function VisitorsPage() {
         name: g.name,
         quantity: g.quantity != null ? String(g.quantity) : '',
         notes: g.notes ?? '',
+        visitId: g.visitId ?? '',
+        givenAt: g.givenAt ?? '',
       })),
     )
     setProfile(visitorToProfileForm(visitor))
@@ -342,6 +356,7 @@ export function VisitorsPage() {
       name: profile.name,
       document: profile.document,
       cpf: profile.cpf,
+      passport: profile.passport,
       company: profile.company,
       role: profile.role,
       country: profile.country,
@@ -386,11 +401,21 @@ export function VisitorsPage() {
       ...profileFormToVisitorPayload(profile),
       gifts: gifts
         .filter((g) => g.name.trim())
-        .map((g) => ({
-          name: g.name.trim(),
-          quantity: parseOptionalNumber(g.quantity),
-          notes: g.notes || undefined,
-        })),
+        .map((g) => {
+          const previous = editing?.gifts?.find(
+            (item) => item.visitId === g.visitId && item.visitTitle,
+          )
+          return {
+            name: g.name.trim(),
+            quantity: parseOptionalNumber(g.quantity),
+            notes: g.notes || undefined,
+            visitId: g.visitId || undefined,
+            visitTitle: g.visitId
+              ? visits.find((v) => v.id === g.visitId)?.title ?? previous?.visitTitle
+              : undefined,
+            givenAt: g.givenAt || undefined,
+          }
+        }),
     }
     try {
       if (editing) {
@@ -487,6 +512,7 @@ export function VisitorsPage() {
         className="flex h-10 w-fit items-center gap-1 rounded-lg border border-border/70 bg-muted/25 p-1"
         role="tablist"
         aria-label="Tipo de experiência"
+        hidden={!orgModules.both}
       >
         <Button
           type="button"
@@ -610,7 +636,7 @@ export function VisitorsPage() {
                     <div className="flex items-center gap-2"><Building2 className="h-4 w-4" />{visitor.company || 'Empresa não informada'}</div>
                     <div className="flex items-center gap-2"><Globe2 className="h-4 w-4" />{visitor.country || 'País não informado'}</div>
                     {visitor.dietaryRestriction ? <div className="flex items-start gap-2 text-amber-700 dark:text-amber-400"><Utensils className="mt-0.5 h-4 w-4 shrink-0" />{visitor.dietaryRestriction}</div> : null}
-                    {(visitor.gifts?.length ?? 0) > 0 ? <div className="flex items-start gap-2 text-primary"><Gift className="mt-0.5 h-4 w-4 shrink-0" />{visitor.gifts!.map((gift) => gift.name).join(', ')}</div> : null}
+                    {(visitor.gifts?.length ?? 0) > 0 ? <div className="flex items-start gap-2 text-primary"><Gift className="mt-0.5 h-4 w-4 shrink-0" />{visitor.gifts!.map(describeGift).join('; ')}</div> : null}
                     {visitor.lgpdConsent ? (
                       <Badge variant="outline" className="font-normal">
                         LGPD · {visitor.lgpdConsentAt ? formatDateTime(visitor.lgpdConsentAt) : 'ok'}
@@ -682,7 +708,7 @@ export function VisitorsPage() {
                       {(visitor.gifts?.length ?? 0) > 0 ? (
                         <p className="mt-1 text-xs text-primary">
                           {visitor.gifts!.length} brinde(s):{' '}
-                          {visitor.gifts!.map((g) => g.name).join(', ')}
+                          {visitor.gifts!.map(describeGift).join('; ')}
                         </p>
                       ) : null}
                       <p className="mt-1 text-xs text-muted-foreground">
@@ -750,7 +776,7 @@ export function VisitorsPage() {
                       </td>
                       <td className="px-4 py-3">
                         {(visitor.gifts?.length ?? 0) > 0
-                          ? visitor.gifts!.map((g) => g.name).join(', ')
+                          ? visitor.gifts!.map(describeGift).join('; ')
                           : '—'}
                       </td>
                       {visitFilter !== 'todos' ? (
@@ -845,7 +871,16 @@ export function VisitorsPage() {
                   size="sm"
                   variant="outline"
                   onClick={() =>
-                    setGifts((prev) => [...prev, { name: '', quantity: '', notes: '' }])
+                    setGifts((prev) => [
+                      ...prev,
+                      {
+                        name: '',
+                        quantity: '',
+                        notes: '',
+                        visitId: visitFilter !== 'todos' ? visitFilter : '',
+                        givenAt: new Date().toISOString().slice(0, 10),
+                      },
+                    ])
                   }
                 >
                   Adicionar
@@ -855,8 +890,61 @@ export function VisitorsPage() {
                 <p className="text-xs text-muted-foreground">Nenhum brinde cadastrado.</p>
               ) : (
                 <div className="space-y-2">
-                  {gifts.map((gift, index) => (
+                  {gifts.map((gift, index) => {
+                    const repeated = findSameGift(
+                      gifts
+                        .filter((_, i) => i !== index)
+                        .map((g) => ({
+                          name: g.name,
+                          visitId: g.visitId || undefined,
+                          visitTitle: visits.find((v) => v.id === g.visitId)?.title,
+                          givenAt: g.givenAt || undefined,
+                        })),
+                      gift.name,
+                      gift.visitId || undefined,
+                    )
+                    return (
                     <div key={index} className="grid gap-2 rounded-lg border p-2 sm:grid-cols-3">
+                      <div className="grid gap-2 sm:col-span-3 sm:grid-cols-[1fr_10rem]">
+                        <AppSelect
+                          value={gift.visitId || 'none'}
+                          onValueChange={(value) =>
+                            setGifts((prev) =>
+                              prev.map((g, i) =>
+                                i === index
+                                  ? { ...g, visitId: value === 'none' ? '' : value }
+                                  : g,
+                              ),
+                            )
+                          }
+                          searchable
+                          searchPlaceholder="Buscar visita ou evento…"
+                          placeholder="Visita/evento da entrega"
+                          leadingOption={{ value: 'none', label: 'Sem visita vinculada' }}
+                          options={visits.map((v) => ({
+                            value: v.id,
+                            label: v.title,
+                            searchLabel: v.title,
+                          }))}
+                        />
+                        <Input
+                          type="date"
+                          aria-label="Data da entrega"
+                          value={gift.givenAt}
+                          onChange={(e) =>
+                            setGifts((prev) =>
+                              prev.map((g, i) =>
+                                i === index ? { ...g, givenAt: e.target.value } : g,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      {repeated.length > 0 ? (
+                        <p className="text-xs text-amber-700 dark:text-amber-400 sm:col-span-3">
+                          Já recebeu este brinde: {describeGifts(repeated)}
+                        </p>
+                      ) : null}
                       <Input
                         placeholder="Nome"
                         value={gift.name}
@@ -901,7 +989,8 @@ export function VisitorsPage() {
                         </Button>
                       </div>
                     </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </div>

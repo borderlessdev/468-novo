@@ -78,6 +78,7 @@ import { useOrg } from '@/contexts/OrgContext'
 import { canEditVisitModule } from '@/lib/access'
 import { taskSchema, type TaskInput } from '@/lib/validations'
 import { calculateVisitProgress, cn, formatDateShort } from '@/lib/utils'
+import { useEnforcedExperienceKind } from '@/lib/orgModules'
 import { listVisits, syncVisitProgress } from '@/services/visits'
 import { createTask, deleteTask, listTasks, updateTask } from '@/services/tasks'
 import { notifyAssignees, notifyVisitStakeholders } from '@/services/notifications'
@@ -466,6 +467,7 @@ export function PlanningPage() {
     const saved = localStorage.getItem(PLANNING_KIND_KEY)
     return saved === 'eventos' ? 'eventos' : 'visitas'
   })
+  const orgModules = useEnforcedExperienceKind(experienceKind, setExperienceKind)
   const lastByKindRef = useRef<Record<ExperienceKindFilter, string>>({
     visitas: readPlanningLastSelected('visitas'),
     eventos: readPlanningLastSelected('eventos'),
@@ -1072,6 +1074,7 @@ export function PlanningPage() {
         className="flex h-10 w-fit items-center gap-1 rounded-lg border border-border/70 bg-muted/25 p-1"
         role="tablist"
         aria-label="Tipo de experiência"
+        hidden={!orgModules.both}
       >
         <Button
           type="button"
