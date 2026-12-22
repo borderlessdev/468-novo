@@ -2,13 +2,14 @@
 
 **Data:** 22/12/2026  
 **Spec:** `docs/specs/2026-12-22-feedback-reuniao-andre.md`  
-**Código em produção deste ciclo:** `b7471ac` (`feat: evolui cargos, dashboards, CRM e financeiro`)  
-**Deploy:** Firebase Hosting + `firestore.rules` + functions `getClientDashboardSummary`, `markFinanceItemPaid`, `onFinanceItemPayableUpdated`, `decideBudgetItem`, `confirmBudgetItemEmail`, `changeEmployeeCargo`
+**Código neste ciclo:** `b7471ac` (produto) + `d1acb0e` (spec/relatório)  
+**Deploy preview:** 22/12/2026 — Firebase Hosting (`https://programa-visitas-72be9.web.app`) + `firestore.rules` (já estavam atuais).  
+**Functions:** não publicadas — a conta do CLI não tem `iam.serviceAccounts.ActAs` em `programa-visitas-72be9@appspot.gserviceaccount.com`. Owner precisa dar o papel **Service Account User**.
 
 | Ambiente | URL | Status |
 |---|---|---|
-| Preview (Firebase Hosting) | https://programa-visitas-72be9.web.app | Atualizado neste deploy |
-| Produção (Apache) | https://app.promoverexperience.com.br | Mesmo banco; o HTML do domínio oficial só muda se o Apache for republicado |
+| Preview (Firebase Hosting) | https://programa-visitas-72be9.web.app | Hosting atualizado |
+| Produção (Apache) | https://app.promoverexperience.com.br | Mesmo banco; HTML oficial só muda se o Apache for republicado |
 
 Os prints abaixo foram tirados no **preview**.
 
