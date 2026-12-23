@@ -1,6 +1,7 @@
 # Relatório — e-mails Resend (23/12/2026)
 
 **Spec:** `docs/specs/2026-12-23-emails-resend.md`  
+**Commit:** `2e31822`  
 **Preview:** https://programa-visitas-72be9.web.app/configuracoes/emails
 
 ## O que mudou
@@ -23,5 +24,5 @@
 
 ## Deploy
 
-- Hosting + functions de e-mail (quando o IAM permitir `iam.serviceAccounts.ActAs`).
+- Firebase Hosting + functions `sendInviteEmail`, `dispatchNotificationEmail`, `sendVisitSummaryEmail`, `decideBudgetItem`, `reviseBudgetItem`, `confirmBudgetItemEmail`, `onFinanceItemPayableUpdated`, `onVisitGuestLinkWritten`, `reviewCommunityRegistration`, `sendDailyOperationalReminders`.
 - Apache oficial não republicado neste passo.
