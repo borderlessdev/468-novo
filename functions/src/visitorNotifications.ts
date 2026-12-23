@@ -16,6 +16,7 @@ import { logger } from 'firebase-functions'
 import { FieldValue, getFirestore, type DocumentData } from 'firebase-admin/firestore'
 import { sendTwilioMessage, type TwilioSendResult } from './twilio'
 import { sendResendEmail } from './resendEmail'
+import { textToHtml, wrapTransactionalEmail } from './emailLayout'
 import { isChannelEnabled, profileAllowsNotification } from './notificationPrefs'
 
 const db = getFirestore()
@@ -331,13 +332,22 @@ async function queueMail(input: {
   kind: string
   createdBy: string
 }): Promise<void> {
+  const origin = (process.env.APP_ORIGIN?.trim() || 'https://app.promoverexperience.com.br').replace(/\/+$/, '')
+  const visitUrl = input.visitId ? `${origin}/experiencias/${input.visitId}` : ''
+  const isConfirm = input.kind === 'visitor_registration_confirm'
   await sendResendEmail({
     to: input.to,
     subject: input.subject,
     text: input.text,
-    kind: input.kind === 'visitor_registration_confirm'
-      ? 'visitor_registration_confirm'
-      : 'visitor_registration_owner',
+    html: wrapTransactionalEmail({
+      title: input.subject,
+      bodyHtml: textToHtml(input.text),
+      cta:
+        !isConfirm && visitUrl
+          ? { href: visitUrl, label: 'Abrir experiência' }
+          : undefined,
+    }),
+    kind: isConfirm ? 'visitor_registration_confirm' : 'visitor_registration_owner',
     createdBy: input.createdBy,
     visitId: input.visitId,
     dedupeKey: `visitor:${input.kind}:${input.visitId ?? ''}:${input.to}:${input.subject}`,

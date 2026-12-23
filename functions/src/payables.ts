@@ -8,6 +8,7 @@ import { onDocumentUpdated } from 'firebase-functions/v2/firestore'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { callerIsPlatformAdmin } from './platformAdmin'
 import { escapeEmailHtml, sendResendEmail } from './resendEmail'
+import { wrapTransactionalEmail } from './emailLayout'
 import { profileAllowsNotification } from './notificationPrefs'
 
 const db = getFirestore()
@@ -106,8 +107,12 @@ async function deliver(input: {
           await sendResendEmail({
             to: email,
             subject: input.title,
-            text: `${input.body}\n\nAbrir no sistema: ${url}`,
-            html: `<p>${escapeEmailHtml(input.body)}</p><p><a href="${escapeEmailHtml(url)}">Abrir Contas a pagar</a></p>`,
+            text: `${input.title}\n\n${input.body}\n\nAbrir contas a pagar: ${url}`,
+            html: wrapTransactionalEmail({
+              title: input.title,
+              bodyHtml: `<p style="margin:0 0 12px;line-height:1.5">${escapeEmailHtml(input.body)}</p>`,
+              cta: { href: url, label: 'Abrir contas a pagar' },
+            }),
             kind: 'notification',
             createdBy: 'system',
             visitId: input.visitId,

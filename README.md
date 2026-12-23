@@ -111,6 +111,7 @@ são enviados pelas Cloud Functions usando Resend. Configure em `functions/.env`
 ```env
 RESEND_API_KEY=re_...
 RESEND_FROM=convites@app.promoverexperience.com.br
+RESEND_FROM_NAME=Promover Experience
 APP_ORIGIN=https://app.promoverexperience.com.br
 ```
 

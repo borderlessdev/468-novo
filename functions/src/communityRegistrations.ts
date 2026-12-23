@@ -4,6 +4,7 @@ import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore'
 import { callerIsPlatformAdmin } from './platformAdmin'
 import { getTwilioConfigStatus, sendTwilioMessage } from './twilio'
 import { sendResendEmail } from './resendEmail'
+import { textToHtml, wrapTransactionalEmail } from './emailLayout'
 
 const db = getFirestore()
 const COMMUNITY_KINDS = new Set(['visita_comunidade', 'comunidade_prioritaria'])
@@ -55,12 +56,23 @@ async function sendCommunityDecisionEmail(input: {
   const origin = (process.env.APP_ORIGIN?.trim() || 'https://app.promoverexperience.com.br').replace(/\/+$/, '')
   const confirmationUrl = `${origin}/confirmar-presenca/${String(input.data.confirmationToken ?? '')}`
   const approved = input.decision === 'approved'
+  const subject = approved ? `Inscrição aprovada — ${visitTitle}` : `Atualização da inscrição — ${visitTitle}`
+  const text = approved
+    ? `Olá ${name}, sua inscrição para "${visitTitle}" foi aprovada. Confirme sua presença: ${confirmationUrl}`
+    : `Olá ${name}, sua inscrição para "${visitTitle}" não foi aprovada nesta oportunidade.`
   await sendResendEmail({
     to: email,
-    subject: approved ? `Inscrição aprovada — ${visitTitle}` : `Atualização da inscrição — ${visitTitle}`,
-    text: approved
-      ? `Olá ${name}, sua inscrição para "${visitTitle}" foi aprovada. Confirme sua presença: ${confirmationUrl}`
-      : `Olá ${name}, sua inscrição para "${visitTitle}" não foi aprovada nesta oportunidade.`,
+    subject,
+    text,
+    html: wrapTransactionalEmail({
+      title: subject,
+      bodyHtml: textToHtml(
+        approved
+          ? `Olá ${name},\n\nSua inscrição para "${visitTitle}" foi aprovada. Use o botão abaixo para confirmar presença.`
+          : `Olá ${name},\n\nSua inscrição para "${visitTitle}" não foi aprovada nesta oportunidade.`,
+      ),
+      cta: approved ? { href: confirmationUrl, label: 'Confirmar presença' } : undefined,
+    }),
     kind: 'community_registration',
     createdBy: 'system',
     visitId: string(input.data.visitId) || undefined,

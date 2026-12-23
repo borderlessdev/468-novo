@@ -1,6 +1,7 @@
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
-import { sendResendEmail } from './resendEmail'
+import { escapeEmailHtml, sendResendEmail } from './resendEmail'
+import { ctaLabelForHref, wrapTransactionalEmail } from './emailLayout'
 import { profileAllowsNotification } from './notificationPrefs'
 
 const db = getFirestore()
@@ -74,10 +75,16 @@ async function deliver(input: {
   if (!email) return
   const origin = (process.env.APP_ORIGIN || '').replace(/\/+$/, '')
   const url = origin ? `${origin}${input.href}` : input.href
+  const ctaLabel = ctaLabelForHref(url)
   await sendResendEmail({
     to: email,
     subject: input.title,
-    text: `${input.body}\n\nAbrir no sistema: ${url}`,
+    text: `${input.title}\n\n${input.body}\n\n${ctaLabel}: ${url}`,
+    html: wrapTransactionalEmail({
+      title: input.title,
+      bodyHtml: `<p style="margin:0 0 12px;line-height:1.5">${escapeEmailHtml(input.body)}</p>`,
+      cta: { href: url, label: ctaLabel },
+    }),
     kind: 'notification',
     createdBy: 'system',
     visitId: input.visitId,

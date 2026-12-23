@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { logger } from 'firebase-functions'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { Resend } from 'resend'
+import { formatResendFrom } from './emailLayout'
 
 const db = getFirestore()
 
@@ -69,7 +70,7 @@ export async function sendResendEmail(input: ResendEmailInput): Promise<{ id: st
   try {
     const resend = new Resend(apiKey)
     const { data, error } = await resend.emails.send({
-      from: process.env.RESEND_FROM || 'convites@app.promoverexperience.com.br',
+      from: formatResendFrom(),
       to,
       subject: input.subject,
       text: input.text,
@@ -109,6 +110,4 @@ export async function sendResendEmail(input: ResendEmailInput): Promise<{ id: st
   }
 }
 
-export function escapeEmailHtml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-}
+export { escapeEmailHtml } from './emailLayout'

@@ -2,6 +2,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { getFirestore } from 'firebase-admin/firestore'
 import { callerIsPlatformAdmin } from './platformAdmin'
 import { escapeEmailHtml, sendResendEmail } from './resendEmail'
+import { ctaLabelForHref, textToHtml, wrapTransactionalEmail } from './emailLayout'
 import { NOTIFICATION_TYPES as TYPES, profileAllowsNotification } from './notificationPrefs'
 
 const db = getFirestore()
@@ -54,8 +55,12 @@ export const dispatchNotificationEmail = onCall(
 
   const origin = (process.env.APP_ORIGIN || '').replace(/\/+$/, '')
   if (href && !/^https?:\/\//i.test(href) && origin) href = `${origin}${href.startsWith('/') ? '' : '/'}${href}`
-  const text = `${title}\n\n${body}${href ? `\n\nAbrir no Promover Experience: ${href}` : ''}`
-  const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto"><h2>${escapeEmailHtml(title)}</h2><p>${escapeEmailHtml(body)}</p>${href ? `<p><a href="${escapeEmailHtml(href)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none">Abrir no sistema</a></p>` : ''}</div>`
+  const text = `${title}\n\n${body}${href ? `\n\n${ctaLabelForHref(href)}: ${href}` : ''}`
+  const html = wrapTransactionalEmail({
+    title,
+    bodyHtml: `<p style="margin:0 0 12px;line-height:1.5">${escapeEmailHtml(body)}</p>`,
+    cta: href ? { href, label: ctaLabelForHref(href) } : undefined,
+  })
   await sendResendEmail({
     to: email, subject: title, text, html, kind: 'notification', createdBy: request.auth.uid,
     visitId: visitId || undefined,
@@ -83,7 +88,9 @@ export const sendVisitSummaryEmail = onCall(async (request) => {
     if (!allowed) throw new HttpsError('permission-denied', 'Sem acesso à visita.')
   }
   const result = await sendResendEmail({
-    to, subject, text, kind: 'visit_summary', createdBy: request.auth.uid,
+    to, subject, text,
+    html: wrapTransactionalEmail({ title: subject, bodyHtml: textToHtml(text) }),
+    kind: 'visit_summary', createdBy: request.auth.uid,
     visitId: visitId || undefined,
     dedupeKey: `visit-summary:${request.auth.uid}:${visitId}:${subject}:${text.length}`,
   })

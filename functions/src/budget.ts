@@ -10,6 +10,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { callerIsPlatformAdmin } from './platformAdmin'
 import { escapeEmailHtml, sendResendEmail } from './resendEmail'
+import { wrapTransactionalEmail } from './emailLayout'
 import { profileAllowsNotification } from './notificationPrefs'
 
 const db = getFirestore()
@@ -182,9 +183,9 @@ async function notifyBudgetDecision(input: {
       input.decision === 'approved'
         ? `${greeting}\n\nVocê aprovou o item abaixo no site. Para concluir, confirme pelo link:\n${confirmUrl}\n\n${detailText}`
         : `${greeting}\n\nSua decisão sobre o item abaixo foi registrada (${status}).\n\n${detailText}${noteLine}\n\nAcompanhe em: ${orcamentoUrl}`
-    const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">
-      <h2>${escapeEmailHtml(subject)}</h2>
-      <p>${escapeEmailHtml(greeting)}</p>
+    const html = wrapTransactionalEmail({
+      title: subject,
+      bodyHtml: `<p>${escapeEmailHtml(greeting)}</p>
       <p>${
         input.decision === 'approved'
           ? 'Você aprovou o item abaixo no site. Clique no botão para <strong>confirmar o orçamento por e-mail</strong> e concluir.'
@@ -202,13 +203,12 @@ async function notifyBudgetDecision(input: {
         input.decision === 'changes_requested' && input.note
           ? `<p><strong>Pedido de mudança:</strong> ${escapeEmailHtml(input.note)}</p>`
           : ''
-      }
-      ${
+      }`,
+      cta:
         input.decision === 'approved'
-          ? `<p><a href="${escapeEmailHtml(confirmUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none;font-weight:600">Confirmar orçamento</a></p>`
-          : `<p><a href="${escapeEmailHtml(orcamentoUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none">Abrir orçamento</a></p>`
-      }
-    </div>`
+          ? { href: confirmUrl, label: 'Confirmar orçamento' }
+          : { href: orcamentoUrl, label: 'Abrir orçamento' },
+    })
     await sendResendEmail({
       to: clientEmail,
       subject,
@@ -243,9 +243,9 @@ async function notifyBudgetDecision(input: {
         ? '\n\nEnviamos também um e-mail para o cliente realizar a 2ª confirmação.'
         : ''
     const text = `Olá ${staff.name},\n\n${clientName} registrou a decisão "${status}" no orçamento.${extraApprovedText}\n\n${detailText}${noteLine}\n\nAbrir: ${orcamentoUrl}`
-    const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">
-      <h2>${escapeEmailHtml(subject)}</h2>
-      <p>Olá ${escapeEmailHtml(staff.name)},</p>
+    const html = wrapTransactionalEmail({
+      title: subject,
+      bodyHtml: `<p>Olá ${escapeEmailHtml(staff.name)},</p>
       <p><strong>${escapeEmailHtml(clientName)}</strong> registrou a decisão “${escapeEmailHtml(status)}” no orçamento.${
         input.decision === 'approved'
           ? ' Enviamos um e-mail para o cliente fazer a <strong>2ª confirmação</strong>.'
@@ -260,9 +260,9 @@ async function notifyBudgetDecision(input: {
         input.decision === 'changes_requested' && input.note
           ? `<p><strong>Pedido de mudança:</strong> ${escapeEmailHtml(input.note)}</p>`
           : ''
-      }
-      <p><a href="${escapeEmailHtml(orcamentoUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none">Abrir orçamento</a></p>
-    </div>`
+      }`,
+      cta: { href: orcamentoUrl, label: 'Abrir orçamento' },
+    })
     await sendResendEmail({
       to: staff.email,
       subject,
@@ -766,9 +766,9 @@ async function notifyBudgetRevision(input: {
     `Total: ${amount}`,
   ].join('\n')
   const text = `Olá ${clientName},\n\n${actorName} atualizou o item do orçamento em resposta ao seu pedido de mudança.\n\n${detailText}\n\nAcesse para revisar e aprovar: ${orcamentoUrl}`
-  const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">
-    <h2>${escapeEmailHtml(subject)}</h2>
-    <p>Olá ${escapeEmailHtml(clientName)},</p>
+  const html = wrapTransactionalEmail({
+    title: subject,
+    bodyHtml: `<p>Olá ${escapeEmailHtml(clientName)},</p>
     <p><strong>${escapeEmailHtml(actorName)}</strong> atualizou o item do orçamento em resposta ao seu pedido de mudança.</p>
     <ul>
       <li><strong>Visita:</strong> ${escapeEmailHtml(visitTitle)}</li>
@@ -776,9 +776,9 @@ async function notifyBudgetRevision(input: {
       <li><strong>Quantidade:</strong> ${input.quantity}</li>
       <li><strong>Valor unitário:</strong> ${escapeEmailHtml(formatMoney(input.unitAmount))}</li>
       <li><strong>Total:</strong> ${escapeEmailHtml(amount)}</li>
-    </ul>
-    <p><a href="${escapeEmailHtml(orcamentoUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none">Abrir orçamento</a></p>
-  </div>`
+    </ul>`,
+    cta: { href: orcamentoUrl, label: 'Abrir orçamento' },
+  })
 
   await sendResendEmail({
     to: clientEmail,
@@ -1052,9 +1052,9 @@ async function notifyBudgetFullyApprovedIfComplete(budgetId: string): Promise<vo
 
     if (!email || !profileAllowsNotification(profile, 'email', 'finance_approval')) continue
     const text = `Olá ${name},\n\n${clientName} aprovou e confirmou (site + e-mail) todos os itens do orçamento de ${visitTitle}.\n\nItens aprovados:\n${lines.join('\n')}\n\nTotal aprovado: ${formatMoney(total)}\n\nO PDF com a comprovação está disponível na tela de Orçamento: ${orcamentoUrl}`
-    const html = `<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto">
-      <h2>${escapeEmailHtml(subject)}</h2>
-      <p>Olá ${escapeEmailHtml(name)},</p>
+    const html = wrapTransactionalEmail({
+      title: subject,
+      bodyHtml: `<p>Olá ${escapeEmailHtml(name)},</p>
       <p><strong>${escapeEmailHtml(clientName)}</strong> aprovou e confirmou (site + e-mail) <strong>todos os itens</strong> do orçamento.</p>
       <table style="width:100%;border-collapse:collapse;font-size:14px">
         <thead><tr>
@@ -1065,9 +1065,9 @@ async function notifyBudgetFullyApprovedIfComplete(budgetId: string): Promise<vo
         </tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table>
-      <p style="font-size:16px"><strong>Total aprovado: ${escapeEmailHtml(formatMoney(total))}</strong></p>
-      <p><a href="${escapeEmailHtml(orcamentoUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none">Abrir orçamento e baixar PDF</a></p>
-    </div>`
+      <p style="font-size:16px"><strong>Total aprovado: ${escapeEmailHtml(formatMoney(total))}</strong></p>`,
+      cta: { href: orcamentoUrl, label: 'Abrir orçamento e baixar PDF' },
+    })
     await sendResendEmail({
       to: email,
       subject,
@@ -1148,9 +1148,9 @@ async function notifyBudgetEmailConfirmed(input: {
 
     const subject = `Orçamento confirmado por e-mail — ${input.visitTitle}`
     const text = `Olá ${staff.name},\n\n${clientName} concluiu a 2ª confirmação por e-mail do item do orçamento (1ª pelo site + 2ª pelo e-mail).\n\nVisita: ${input.visitTitle}\nItem: ${input.description}\nQuantidade: ${input.quantity}\nValor unitário: ${formatMoney(input.unitAmount)}\nTotal: ${amount}\n\nAbrir orçamento: ${orcamentoUrl}`
-    const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">
-      <h2>${escapeEmailHtml(subject)}</h2>
-      <p>Olá ${escapeEmailHtml(staff.name)},</p>
+    const html = wrapTransactionalEmail({
+      title: subject,
+      bodyHtml: `<p>Olá ${escapeEmailHtml(staff.name)},</p>
       <p><strong>${escapeEmailHtml(clientName)}</strong> concluiu a <strong>2ª confirmação por e-mail</strong> do item do orçamento (site + e-mail confirmados).</p>
       <ul>
         <li><strong>Visita:</strong> ${escapeEmailHtml(input.visitTitle)}</li>
@@ -1158,9 +1158,9 @@ async function notifyBudgetEmailConfirmed(input: {
         <li><strong>Quantidade:</strong> ${input.quantity}</li>
         <li><strong>Valor unitário:</strong> ${escapeEmailHtml(formatMoney(input.unitAmount))}</li>
         <li><strong>Total:</strong> ${escapeEmailHtml(amount)}</li>
-      </ul>
-      <p><a href="${escapeEmailHtml(orcamentoUrl)}" style="display:inline-block;padding:12px 18px;background:#003d3a;color:#fff;border-radius:6px;text-decoration:none">Abrir orçamento</a></p>
-    </div>`
+      </ul>`,
+      cta: { href: orcamentoUrl, label: 'Abrir orçamento' },
+    })
 
     await sendResendEmail({
       to: staff.email,

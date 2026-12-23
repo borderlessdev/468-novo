@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn, formatDateTime } from '@/lib/utils'
+import { EMAIL_COPY_CATALOG } from '@/lib/emailCopyCatalog'
 import { listEmailLogs } from '@/services/emailLogs'
 import { findUserByEmail, getUsersByIds } from '@/services/users'
 import type { EmailLog, EmailLogKind, UserProfile } from '@/types'
@@ -200,8 +201,40 @@ export function EmailLogsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Log de e-mails"
-        description="Histórico de envios (resumo, convites e outros alertas)."
+        description="Histórico de envios. O remetente visível é Promover Experience — o assunto e o botão seguem o tipo, não “convite”."
       />
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Assuntos e botões (Resend)</CardTitle>
+          <CardDescription>
+            Remetente: Promover Experience. Só o convite de conta usa a palavra “convite” no
+            assunto e no botão Aceitar convite.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead>
+              <tr className="border-b text-xs text-muted-foreground">
+                <th className="pb-2 pr-3 font-medium">Tipo</th>
+                <th className="pb-2 pr-3 font-medium">De</th>
+                <th className="pb-2 pr-3 font-medium">Assunto</th>
+                <th className="pb-2 font-medium">Botão</th>
+              </tr>
+            </thead>
+            <tbody>
+              {EMAIL_COPY_CATALOG.map((row) => (
+                <tr key={`${row.kind}-${row.label}`} className="border-b last:border-0">
+                  <td className="py-2.5 pr-3 align-top font-medium">{row.label}</td>
+                  <td className="py-2.5 pr-3 align-top">{row.from}</td>
+                  <td className="py-2.5 pr-3 align-top text-muted-foreground">{row.subject}</td>
+                  <td className="py-2.5 align-top">{row.cta}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader className="gap-4 sm:flex-row sm:items-end sm:justify-between">

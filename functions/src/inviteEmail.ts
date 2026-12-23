@@ -8,6 +8,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { callerIsPlatformAdmin } from './platformAdmin'
 import { getFirestore } from 'firebase-admin/firestore'
 import { escapeEmailHtml, sendResendEmail } from './resendEmail'
+import { wrapTransactionalEmail } from './emailLayout'
 
 const ROLE_LABELS: Record<string, string> = {
   org_admin: 'administrador da empresa',
@@ -71,7 +72,7 @@ export const sendInviteEmail = onCall<{ inviteId?: string; origin?: string }>(
     const isClientEvent = roleKey === 'client' && Boolean(visitTitle || visitId)
     const subject = isClientEvent
       ? `Convite para o evento${visitTitle ? `: ${visitTitle}` : ''} — Promover Experience`
-      : 'Convite — Promover Experience'
+      : `Convite para ${orgName || 'a equipe'} — Promover Experience`
     const intro = isClientEvent
       ? `<p>Você foi convidado como <strong>cliente</strong>${
           orgName ? ` da empresa <strong>${escapeEmailHtml(orgName)}</strong>` : ''
@@ -81,23 +82,23 @@ export const sendInviteEmail = onCall<{ inviteId?: string; origin?: string }>(
           orgName ? ` da empresa <strong>${escapeEmailHtml(orgName)}</strong>` : ''
         }.</p>`
 
-    const cta = isClientEvent ? 'Abrir orçamento da visita' : 'Aceitar convite'
-    const html = `
-      <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto">
-        <h2>Convite — Promover Experience</h2>
-        ${intro}
+    const ctaLabel = isClientEvent ? 'Abrir orçamento da visita' : 'Aceitar convite'
+    const html = wrapTransactionalEmail({
+      title: subject,
+      bodyHtml: `${intro}
         ${department ? `<p>Setor: ${escapeEmailHtml(department)}</p>` : ''}
-        <p><a href="${escapeEmailHtml(link)}" style="display:inline-block;padding:12px 20px;background:#111;color:#fff;border-radius:6px;text-decoration:none">${cta}</a></p>
         <p style="font-size:13px;color:#555">${
           isClientEvent
             ? 'Se ainda não tem conta, crie uma senha rápida. Depois você vai direto ao orçamento desta visita.'
             : 'Se ainda não tem conta, crie uma senha.'
-        } Este convite expira em 14 dias.<br>Link: ${escapeEmailHtml(link)}</p>
-      </div>`
+        } Este convite expira em 14 dias.</p>
+        <p style="font-size:12px;color:#737373;word-break:break-all">${escapeEmailHtml(link)}</p>`,
+      cta: { href: link, label: ctaLabel },
+    })
 
     const text = isClientEvent
       ? `Você foi convidado para o evento${visitTitle ? ` "${visitTitle}"` : ''} no Promover Experience. Após aceitar, abre o orçamento da visita. Link: ${link}`
-      : `Você foi convidado para o Promover Experience. Aceite o convite: ${link}`
+      : `Você foi convidado para ${orgName || 'o Promover Experience'} como ${role}. Aceite o convite: ${link}`
 
     try {
       const result = await sendResendEmail({
