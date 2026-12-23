@@ -5,7 +5,13 @@ import { CalendarDays, CheckCircle2, Clock3, Users } from 'lucide-react'
 import { ValeBarChart, type ValeBarRow } from '@/components/vale/ValeBarChart'
 import { cn } from '@/lib/utils'
 import { NO_VP_LABEL } from '@/lib/valeDashboardData'
-import { countLabel, VISIT_NOUN, type ExperienceNoun } from '@/lib/experienceNoun'
+import {
+  countLabel,
+  CYCLE_SCOPE,
+  VISIT_NOUN,
+  type ChartScope,
+  type ExperienceNoun,
+} from '@/lib/experienceNoun'
 import { VALE_VPS } from '@/lib/valeVp'
 
 /** Uma cor por VP, na ordem de `VALE_VPS`. */
@@ -59,10 +65,12 @@ export function ValeCostOverviewPanel({
   onSelectVp,
   onSelectKpi,
   noun = VISIT_NOUN,
+  scope = CYCLE_SCOPE,
   className,
 }: {
   stats: ValeCostOverviewStats
   noun?: ExperienceNoun
+  scope?: ChartScope
   vpRows?: ValeVpChartRow[]
   /** Clique na barra ou no nome da VP — abre a lista das visitas dessa área. */
   onSelectVp?: (label: string) => void
@@ -87,7 +95,7 @@ export function ValeCostOverviewPanel({
     {
       kind: 'total',
       value: String(stats.totalVisits),
-      label: `Total de ${noun.many} do ciclo`,
+      label: `Total de ${noun.many} ${scope.of}`,
       color: '#FFFFFF',
       icon: CalendarDays,
       iconColor: '#5EE0CB',
@@ -115,7 +123,7 @@ export function ValeCostOverviewPanel({
     {
       kind: null,
       value: stats.visitorCount.toLocaleString('pt-BR'),
-      label: 'Visitantes do ciclo',
+      label: `Visitantes ${scope.of}`,
       color: '#FFFFFF',
       icon: Users,
       iconColor: '#5EE0CB',
@@ -162,7 +170,7 @@ export function ValeCostOverviewPanel({
         textStyle: { color: '#FFFFFF', fontSize: 12 },
         formatter: (params: unknown) => {
           const p = params as { name?: string; value?: number; percent?: number }
-          if (total === 0) return `Sem ${noun.many} no ciclo`
+          if (total === 0) return `Sem ${noun.many} ${scope.in}`
           return `<b>${p.name ?? ''}</b><br/>${countLabel(p.value ?? 0, noun)} · ${Math.round(p.percent ?? 0)}%`
         },
       },
@@ -189,7 +197,7 @@ export function ValeCostOverviewPanel({
         },
       ],
     }
-  }, [stats.realizedVisits, stats.pendingVisits, total, onSelectKpi, noun])
+  }, [stats.realizedVisits, stats.pendingVisits, total, onSelectKpi, noun, scope])
 
   const donutEvents = useMemo(
     () => ({
@@ -226,7 +234,7 @@ export function ValeCostOverviewPanel({
             <rect x="20" y="2" width="6" height="24" rx="1.5" fill="#2EC99A" />
           </svg>
           <h2 className="whitespace-nowrap text-lg font-semibold tracking-tight text-white @min-[70rem]:text-2xl">
-            Operações do ciclo
+            Operações {scope.of}
           </h2>
         </div>
 
@@ -253,7 +261,7 @@ export function ValeCostOverviewPanel({
                       <>
                         Total de {noun.many}
                         <br />
-                        do ciclo
+                        {scope.of}
                       </>
                     ) : (
                       kpi.label
@@ -313,7 +321,7 @@ export function ValeCostOverviewPanel({
                 tooltipValue={(n) => countLabel(n, noun)}
               />
             ) : (
-              <p className="py-10 text-center text-sm text-white/70">{noun.none} no ciclo.</p>
+              <p className="py-10 text-center text-sm text-white/70">{noun.none} {scope.in}.</p>
             )}
           </div>
         </div>

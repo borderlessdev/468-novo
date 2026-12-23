@@ -33,6 +33,18 @@ export function findSameGift(
   )
 }
 
+/** Mais recente primeiro; brindes antigos sem data vão para o fim. */
+export function sortGiftsByDate(gifts: VisitorGift[] | undefined): VisitorGift[] {
+  return (gifts ?? [])
+    .filter((g) => g.name.trim())
+    .sort((a, b) => {
+      if (!a.givenAt && !b.givenAt) return 0
+      if (!a.givenAt) return 1
+      if (!b.givenAt) return -1
+      return b.givenAt.localeCompare(a.givenAt)
+    })
+}
+
 export function describeGift(gift: VisitorGift): string {
   const parts = [gift.quantity && gift.quantity > 1 ? `${gift.quantity}× ${gift.name}` : gift.name]
   const where = [

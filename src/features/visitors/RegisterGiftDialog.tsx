@@ -10,7 +10,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { describeGift, describeGifts, findSameGift, previousGifts } from '@/features/visitors/giftHistory'
+import { describeGifts, findSameGift } from '@/features/visitors/giftHistory'
+import { GiftHistoryList } from '@/features/visitors/GiftHistoryList'
 import { parseOptionalNumber } from '@/lib/validations'
 import { updateVisitor } from '@/services/visitors'
 import type { Visitor, VisitorGift } from '@/types'
@@ -42,8 +43,6 @@ export function RegisterGiftDialog({
     setGivenAt(new Date().toISOString().slice(0, 10))
   }, [visitor])
 
-  const history = previousGifts(visitor?.gifts, visit.id)
-  const thisVisit = (visitor?.gifts ?? []).filter((g) => g.visitId === visit.id)
   const repeated = findSameGift(visitor?.gifts, name)
 
   const handleSave = async () => {
@@ -84,23 +83,7 @@ export function RegisterGiftDialog({
         </DialogHeader>
 
         <div className="space-y-3 text-sm">
-          <div className="rounded-lg border bg-muted/30 px-3 py-2">
-            <p className="text-xs font-medium text-muted-foreground">Já recebeu</p>
-            {history.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Nenhum brinde em visitas anteriores.</p>
-            ) : (
-              <ul className="mt-1 space-y-0.5 text-xs">
-                {history.map((g, i) => (
-                  <li key={i}>{describeGift(g)}</li>
-                ))}
-              </ul>
-            )}
-            {thisVisit.length > 0 ? (
-              <p className="mt-1 text-xs">
-                Nesta visita: {thisVisit.map((g) => g.name).join(', ')}
-              </p>
-            ) : null}
-          </div>
+          <GiftHistoryList gifts={visitor?.gifts} highlightVisitId={visit.id} />
 
           <div className="space-y-1.5">
             <Label>Brinde *</Label>

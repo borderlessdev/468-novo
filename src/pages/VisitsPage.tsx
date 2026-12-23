@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { CalendarClock, CalendarDays, CalendarRange, Columns3, Filter, LayoutGrid, List, MapPin, Plus } from 'lucide-react'
+import { BarChart3, CalendarClock, CalendarDays, CalendarRange, Columns3, Filter, LayoutGrid, List, MapPin, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { ExperienceChartsPanel } from '@/components/vale/ExperienceChartsPanel'
 import { EmptyState } from '@/components/shared/PageHeader'
 import { VisitStatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
@@ -32,6 +33,8 @@ import {
 } from '@/lib/visitEvent'
 import { cn, formatDate } from '@/lib/utils'
 import { enabledEventKinds, isVisitEnabled, useOrgModules } from '@/lib/orgModules'
+import { EVENT_NOUN, EXPERIENCE_NOUN, VISIT_NOUN } from '@/lib/experienceNoun'
+import { usesValeDashboard } from '@/lib/orgDashboard'
 import { listVisits } from '@/services/visits'
 import type { Visit, VisitEventKind, VisitStatus } from '@/types'
 import { Badge } from '@/components/ui/badge'
@@ -72,7 +75,8 @@ async function copyPvNumber(pvNumber: string) {
 
 export function VisitsPage() {
   const { user, isPlatformAdmin, role, canWrite } = useAuth()
-  const { activeOrgId } = useOrg()
+  const { activeOrgId, activeOrg } = useOrg()
+  const isValeDash = usesValeDashboard(activeOrg)
   const { openNew } = useVisitDialog()
   const [searchParams] = useSearchParams()
   const { range } = useCyclePeriod()
@@ -217,6 +221,42 @@ export function VisitsPage() {
       return tabOk && statusOk && eventKindOk && stateOk && periodOk
     })
   }, [visits, experienceTab, statusFilter, eventKindFilter, stateFilter, startDateFilter, endDateFilter, orgModules])
+
+  const [chartSelection, setChartSelection] = useState<string[] | null>(null)
+  const [showCharts, setShowCharts] = useState(
+    () => localStorage.getItem('visits-show-charts') !== 'false',
+  )
+  const toggleCharts = () => {
+    const next = !showCharts
+    setShowCharts(next)
+    localStorage.setItem('visits-show-charts', String(next))
+    if (!next) setChartSelection(null)
+  }
+  useEffect(() => {
+    setChartSelection(null)
+  }, [filtered])
+  const listed = useMemo(() => {
+    if (!chartSelection) return filtered
+    const ids = new Set(chartSelection)
+    return filtered.filter((visit) => ids.has(visit.id))
+  }, [filtered, chartSelection])
+  const selectFromChart = useCallback(
+    (items: Visit[]) => {
+      if (items.length === 0) {
+        toast.info('Nenhuma experiência nesta seleção')
+        return
+      }
+      setChartSelection(items.map((visit) => visit.id))
+      window.setTimeout(() => {
+        document
+          .getElementById('experiences-list')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 50)
+    },
+    [],
+  )
+  const chartNoun =
+    experienceTab === 'eventos' ? EVENT_NOUN : experienceTab === 'visitas' ? VISIT_NOUN : EXPERIENCE_NOUN
 
   return (
     <div className="animate-fade-in space-y-5">
@@ -388,7 +428,45 @@ export function VisitsPage() {
         </CardContent>
       </Card>
 
-      <Card className={viewMode === 'status' ? 'border-0 bg-transparent shadow-none' : 'overflow-hidden'}>
+      {isValeDash && !loading ? (
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <Button type="button" variant="ghost" size="sm" className="gap-2" onClick={toggleCharts}>
+              <BarChart3 className="h-4 w-4" />
+              {showCharts ? 'Ocultar gráficos' : 'Mostrar gráficos'}
+            </Button>
+          </div>
+          {showCharts ? (
+            <ExperienceChartsPanel
+              visits={filtered}
+              noun={chartNoun}
+              startIso={startDateFilter && endDateFilter ? startDateFilter : undefined}
+              endIso={startDateFilter && endDateFilter ? endDateFilter : undefined}
+              onSelect={selectFromChart}
+            />
+          ) : null}
+        </div>
+      ) : null}
+
+      {chartSelection ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2 text-sm">
+          <span>
+            Mostrando {listed.length} experiência{listed.length === 1 ? '' : 's'} selecionada
+            {listed.length === 1 ? '' : 's'} no gráfico
+          </span>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setChartSelection(null)}>
+            Limpar seleção
+          </Button>
+        </div>
+      ) : null}
+
+      <Card
+        id="experiences-list"
+        className={cn(
+          'scroll-mt-4',
+          viewMode === 'status' ? 'border-0 bg-transparent shadow-none' : 'overflow-hidden',
+        )}
+      >
         <CardContent className="p-0">
           {loading ? (
             <div className="space-y-3 p-5">
@@ -396,7 +474,7 @@ export function VisitsPage() {
                 <Skeleton key={i} className="h-12 w-full rounded-lg" />
               ))}
             </div>
-          ) : filtered.length === 0 ? (
+          ) : listed.length === 0 ? (
             <div className="p-5">
               <EmptyState
                 icon={MapPin}
@@ -420,7 +498,7 @@ export function VisitsPage() {
             </div>
           ) : viewMode === 'cards' ? (
             <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((visit) => (
+              {listed.map((visit) => (
                 <Link
                   key={visit.id}
                   to={`/experiencias/${visit.id}`}
@@ -468,7 +546,7 @@ export function VisitsPage() {
           ) : viewMode === 'status' ? (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               {STATUS_COLUMNS.map((column) => {
-                const columnVisits = filtered.filter((visit) => visit.status === column.value)
+                const columnVisits = listed.filter((visit) => visit.status === column.value)
                 return (
                   <section key={column.value} className="rounded-xl border border-border/70 bg-muted/15 p-3">
                     <header className="mb-3 flex items-center justify-between px-1">
@@ -513,7 +591,7 @@ export function VisitsPage() {
           ) : (
             <>
             <div className="space-y-2.5 p-4 md:hidden">
-              {filtered.map((visit) => (
+              {listed.map((visit) => (
                 <Link
                   key={visit.id}
                   to={`/experiencias/${visit.id}`}
@@ -572,7 +650,7 @@ export function VisitsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((visit) => (
+                  {listed.map((visit) => (
                     <tr
                       key={visit.id}
                       className="border-b border-border/50 last:border-0 transition-colors hover:bg-muted/20"

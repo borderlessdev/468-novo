@@ -27,12 +27,11 @@ import { ValeFinancePanel } from '@/components/vale/ValeFinancePanel'
 import { useAuth } from '@/contexts/AuthContext'
 import { useOrg } from '@/contexts/OrgContext'
 import { useCyclePeriod } from '@/hooks/useCyclePeriod'
-import { BRAZILIAN_STATES } from '@/lib/constants'
+import { groupVisitsByState, groupVisitsByVp } from '@/lib/experienceCharts'
 import { VALE_MONTH_MOCK } from '@/lib/valeDashboardMock'
 import { usesValeDashboard } from '@/lib/orgDashboard'
 import { sumContracted, sumRealized } from '@/lib/financeMetrics'
 import { visitsByMonth } from '@/lib/valeDashboardData'
-import { VALE_VPS, valeVpLabel } from '@/lib/valeVp'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
 import { useEnforcedExperienceKind, type ExperienceKindFilter } from '@/lib/orgModules'
 import { experienceNoun } from '@/lib/experienceNoun'
@@ -310,42 +309,14 @@ export function DashboardPage() {
     (v) => v.eventKind === 'visita_vip' && v.vipSubtype === 'comercial',
   )
 
-  const visitsByState = useMemo(() => {
-    // Todas as UFs aparecem (mesmo com 0 visitas); "Sem estado" só quando houver visita sem UF.
-    const map = new Map<string, Visit[]>(
-      BRAZILIAN_STATES.map((uf): [string, Visit[]] => [uf, []]),
-    )
-    for (const visit of operationalCycleVisits) {
-      const key = visit.state?.trim() || 'Sem estado'
-      const list = map.get(key) ?? []
-      list.push(visit)
-      map.set(key, list)
-    }
-    return [...map.entries()]
-      .map(([label, items]) => ({ label, items, count: items.length }))
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'pt-BR'))
-  }, [operationalCycleVisits])
-
-  const visitsByVp = useMemo(() => {
-    const map = new Map<string, Visit[]>()
-    for (const vp of VALE_VPS) map.set(vp, [])
-    map.set('Sem VP', [])
-    for (const visit of operationalCycleVisits) {
-      const raw = visit.vp?.trim() ?? ''
-      const key =
-        raw && (VALE_VPS as readonly string[]).includes(raw) ? raw : valeVpLabel(visit.vp)
-      const list = map.get(key) ?? []
-      list.push(visit)
-      map.set(key, list)
-    }
-    return [...map.entries()]
-      .map(([label, items]) => ({ label, items, count: items.length }))
-      .filter(
-        (row) =>
-          row.count > 0 || (VALE_VPS as readonly string[]).includes(row.label),
-      )
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'pt-BR'))
-  }, [operationalCycleVisits])
+  const visitsByState = useMemo(
+    () => groupVisitsByState(operationalCycleVisits),
+    [operationalCycleVisits],
+  )
+  const visitsByVp = useMemo(
+    () => groupVisitsByVp(operationalCycleVisits),
+    [operationalCycleVisits],
+  )
 
   const eventKindCounts = useMemo(() => {
     const counts = Object.fromEntries(

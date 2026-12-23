@@ -12,7 +12,13 @@ import {
   type CountRow,
   type MonthRow,
 } from '@/lib/valeDashboardData'
-import { countLabel, VISIT_NOUN, type ExperienceNoun } from '@/lib/experienceNoun'
+import {
+  countLabel,
+  CYCLE_SCOPE,
+  VISIT_NOUN,
+  type ChartScope,
+  type ExperienceNoun,
+} from '@/lib/experienceNoun'
 
 const STATE_COLOR = '#1CAF94'
 const STATE_COLOR_TOP = '#0B6F5E'
@@ -28,6 +34,7 @@ type Props = {
   onSelectVps: (keys: string[]) => void
   onSelectMonth: (key: string) => void
   noun?: ExperienceNoun
+  scope?: ChartScope
 }
 
 function CardTitleRow({
@@ -58,6 +65,7 @@ export function ValeBreakdownCards({
   onSelectVps,
   onSelectMonth,
   noun = VISIT_NOUN,
+  scope = CYCLE_SCOPE,
 }: Props) {
   const tooltipValue = (n: number) => countLabel(n, noun)
   const stateChartRows = useMemo(() => {
@@ -190,7 +198,7 @@ export function ValeBreakdownCards({
             />
             {stateChartRows.length === 0 ? (
               <p className="py-8 text-center text-sm text-[#4B5B58]">
-                {noun.none} no ciclo.
+                {noun.none} {scope.in}.
               </p>
             ) : (
               <ValeBarChart
@@ -209,7 +217,7 @@ export function ValeBreakdownCards({
             <CardTitleRow icon={Users} title={`${noun.Many} por demandante`} />
             {vpChartRows.length === 0 ? (
               <p className="py-8 text-center text-sm text-[#4B5B58]">
-                {noun.none} no ciclo.
+                {noun.none} {scope.in}.
               </p>
             ) : (
               <ValeBarChart
@@ -252,7 +260,7 @@ export function ValeBreakdownCards({
               Total de {noun.many} por Estado
             </DialogTitle>
             <DialogDescription className="text-[#4B5B58]">
-              Todos os estados, inclusive os sem {noun.many} no ciclo. Clique numa barra para ver
+              Todos os estados, inclusive os sem {noun.many} {scope.in}. Clique numa barra para ver
               os detalhes.
             </DialogDescription>
           </DialogHeader>

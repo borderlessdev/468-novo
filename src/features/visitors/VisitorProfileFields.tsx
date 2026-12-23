@@ -20,9 +20,10 @@ import {
   showVipLogistics,
   type VisitorProfileFormValues,
 } from '@/features/visitors/visitorProfileModel'
-import type { VisitorFormVariant } from '@/types'
+import { VisitorNameCombobox } from '@/features/visitors/VisitorNameCombobox'
+import type { Visitor, VisitorFormVariant } from '@/types'
 import { formatWeightKgInput } from '@/lib/utils'
-import { detectBrDocument, normalizeBrDocument } from '@/lib/brDocument'
+import { detectBrDocument, formatBrDocumentInput, normalizeBrDocument } from '@/lib/brDocument'
 
 interface VisitorProfileFieldsProps {
   values: VisitorProfileFormValues
@@ -36,6 +37,9 @@ interface VisitorProfileFieldsProps {
   /** Centro de custos (uso interno do CRM da Vale). */
   showCostCenter?: boolean
   errors?: Partial<Record<'name' | 'document', string>>
+  /** CRM (novo visitante): o Nome sugere cadastros existentes. */
+  existingVisitors?: Visitor[]
+  onPickExisting?: (visitor: Visitor) => void
 }
 
 function YesNoRow({
@@ -139,6 +143,8 @@ export function VisitorProfileFields({
   showCountry = true,
   showCostCenter = false,
   errors,
+  existingVisitors,
+  onPickExisting,
 }: VisitorProfileFieldsProps) {
   const vip = showVipLogistics(variant)
   const comunidade = showComunidadeFields(variant)
@@ -151,10 +157,19 @@ export function VisitorProfileFields({
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-2 sm:col-span-2">
         <Label>{t('fullName', locale)} *</Label>
-        <Input
-          value={values.name}
-          onChange={(e) => onChange({ name: e.target.value })}
-        />
+        {existingVisitors && onPickExisting ? (
+          <VisitorNameCombobox
+            value={values.name}
+            onChange={(name) => onChange({ name })}
+            visitors={existingVisitors}
+            onPickExisting={onPickExisting}
+          />
+        ) : (
+          <Input
+            value={values.name}
+            onChange={(e) => onChange({ name: e.target.value })}
+          />
+        )}
         {errors?.name ? (
           <p className="text-xs text-destructive">{errors.name}</p>
         ) : null}
@@ -165,7 +180,7 @@ export function VisitorProfileFields({
         <Input
           value={values.document}
           inputMode="text"
-          onChange={(e) => onChange({ document: e.target.value })}
+          onChange={(e) => onChange({ document: formatBrDocumentInput(e.target.value) })}
           onBlur={() => {
             const normalized = normalizeBrDocument(values.document)
             if (normalized !== values.document) onChange({ document: normalized })

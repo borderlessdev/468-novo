@@ -39,6 +39,7 @@ import {
   type VisitorProfileFormValues,
 } from '@/features/visitors/visitorProfileModel'
 import { describeGift, describeGifts, findSameGift } from '@/features/visitors/giftHistory'
+import { GiftHistoryList } from '@/features/visitors/GiftHistoryList'
 import { usesValeDashboard } from '@/lib/orgDashboard'
 import { parseVisitorWorkbook, visitorIdentityKey } from '@/lib/visitorImport'
 import { visitorSchema, parseOptionalNumber } from '@/lib/validations'
@@ -311,6 +312,25 @@ export function VisitorsPage() {
         : 'vip',
     )
     setOpen(true)
+  }
+
+  const [pendingExisting, setPendingExisting] = useState<Visitor | null>(null)
+  const openExisting = (visitor: Visitor) => {
+    setPendingExisting(null)
+    toast.info('Abrindo cadastro já existente')
+    void openEdit(visitor)
+  }
+  const handlePickExisting = (visitor: Visitor) => {
+    const draftFields = Object.entries(profile).filter(([key]) => key !== 'name')
+    const hasDraft =
+      gifts.length > 0 ||
+      draftFields.some(
+        ([key, value]) =>
+          JSON.stringify(value) !==
+          JSON.stringify(EMPTY_VISITOR_PROFILE[key as keyof VisitorProfileFormValues]),
+      )
+    if (hasDraft) setPendingExisting(visitor)
+    else openExisting(visitor)
   }
 
   const openEdit = async (visitor: Visitor) => {
@@ -861,6 +881,8 @@ export function VisitorsPage() {
               showCountry
               showCostCenter={isValeOrg}
               errors={fieldErrors}
+              existingVisitors={editing ? undefined : visitors}
+              onPickExisting={editing ? undefined : handlePickExisting}
             />
 
             <div className="space-y-2">
@@ -886,6 +908,7 @@ export function VisitorsPage() {
                   Adicionar
                 </Button>
               </div>
+              {editing ? <GiftHistoryList gifts={editing.gifts} /> : null}
               {gifts.length === 0 ? (
                 <p className="text-xs text-muted-foreground">Nenhum brinde cadastrado.</p>
               ) : (
@@ -1036,6 +1059,19 @@ export function VisitorsPage() {
         itemName={deleteDialog.target?.name}
         loading={deleteDialog.loading}
         onConfirm={handleDeleteConfirm}
+      />
+
+      <ConfirmDeleteDialog
+        open={Boolean(pendingExisting)}
+        onOpenChange={(value) => {
+          if (!value) setPendingExisting(null)
+        }}
+        title="Abrir cadastro existente?"
+        description={`Os dados digitados neste novo cadastro serão descartados e o cadastro de ${pendingExisting?.name ?? ''} será aberto.`}
+        confirmLabel="Abrir cadastro"
+        onConfirm={() => {
+          if (pendingExisting) openExisting(pendingExisting)
+        }}
       />
     </div>
   )
